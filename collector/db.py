@@ -1,0 +1,127 @@
+"""Supabase (Postgres) storage.
+
+Append-only on prop_snapshots by design: once a game tips its pre-game market is
+gone for good, so every poll is a new row rather than an update. The difference
+between an early row and a late row for the same line IS the line movement, and
+it cannot be reconstructed after the fact.
+
+Credentials come from the environment, never the code:
+  SUPABASE_URL       https://<project>.supabase.co
+  SUPABASE_KEY       the service_role key (GitHub Actions secret)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.request
+
+SCHEMA_SQL = """
+-- run once in the Supabase SQL editor
+
+create table if not exists games (
+  id            bigserial primary key,
+  espn_event_id text unique,
+  fd_event_id   text,
+  tip_utc       timestamptz not null,
+  short_name    text,
+  home_team     text,
+  away_team     text,
+  first_seen    timestamptz not null default now()
+);
+
+create table if not exists prop_snapshots (
+  id             bigserial primary key,
+  fd_event_id    text not null,
+  game           text,
+  book           text not null,
+  player         text not null,
+  stat           text not null,
+  side           text not null check (side in ('over','under')),
+  line           double precision not null,
+  price          double precision not null,
+  fetched_at     timestamptz not null,
+  minutes_to_tip double precision
+);
+create index if not exists idx_snap_lookup
+  on prop_snapshots (fd_event_id, stat, player, fetched_at);
+create index if not exists idx_snap_player on prop_snapshots (player, stat);
+
+create table if not exists graded (
+  id        bigserial primary key,
+  game_date date not null,
+  player    text not null,
+  stat      text not null,
+  line      double precision not null,
+  actual    double precision not null,
+  result    text not null check (result in ('over','under','push')),
+  minutes   double precision,
+  game      text,
+  book      text,
+  price     double precision,
+  unique (game_date, player, stat)
+);
+create index if not exists idx_graded_date on graded (game_date);
+
+create table if not exists runs (
+  id          bigserial primary key,
+  ran_at      timestamptz not null default now(),
+  kind        text not null,            -- 'collect' | 'grade'
+  games       int not null default 0,
+  prop_rows   int not null default 0,
+  graded_rows int not null default 0,
+  notes       text
+);
+"""
+
+
+class Supabase:
+    def __init__(self, url: str | None = None, key: str | None = None):
+        self.url = (url or os.environ.get("SUPABASE_URL", "")).rstrip("/")
+        self.key = key or os.environ.get("SUPABASE_KEY", "")
+        if not self.url or not self.key:
+            raise RuntimeError("set SUPABASE_URL and SUPABASE_KEY")
+
+    def _req(self, table: str, rows: list[dict], upsert: bool = False) -> int:
+        if not rows:
+            return 0
+        body = json.dumps(rows).encode()
+        headers = {
+            "apikey": self.key,
+            "Authorization": f"Bearer {self.key}",
+            "Content-Type": "application/json",
+            "Prefer": "resolution=merge-duplicates,return=minimal"
+            if upsert else "return=minimal",
+        }
+        req = urllib.request.Request(
+            f"{self.url}/rest/v1/{table}", data=body, headers=headers, method="POST"
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=40) as f:
+                f.read()
+            return len(rows)
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(
+                f"{table} write failed {e.code}: {e.read()[:300].decode('utf8','replace')}"
+            ) from None
+
+    def insert(self, table: str, rows: list[dict], batch: int = 500) -> int:
+        """Insert in batches; Postgres chokes on very large single payloads."""
+        total = 0
+        for i in range(0, len(rows), batch):
+            total += self._req(table, rows[i : i + batch])
+        return total
+
+    def upsert(self, table: str, rows: list[dict], batch: int = 500) -> int:
+        total = 0
+        for i in range(0, len(rows), batch):
+            total += self._req(table, rows[i : i + batch], upsert=True)
+        return total
+
+    def log_run(self, kind: str, games: int, prop_rows: int,
+                graded_rows: int, notes: str = "") -> None:
+        self.insert("runs", [{
+            "kind": kind, "games": games, "prop_rows": prop_rows,
+            "graded_rows": graded_rows, "notes": notes[:2000],
+        }])

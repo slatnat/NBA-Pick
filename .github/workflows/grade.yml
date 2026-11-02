@@ -1,0 +1,31 @@
+name: grade
+
+# Settles yesterday's stored lines against ESPN box scores. Runs late enough
+# that every West Coast game from the previous day is final.
+
+on:
+  schedule:
+    - cron: '30 15 * * *'     # 15:30 UTC ~= 9:30am Central
+  workflow_dispatch:
+    inputs:
+      days_back:
+        description: 'Grade the slate this many days ago'
+        default: '1'
+
+concurrency:
+  group: grade
+
+jobs:
+  grade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Grade
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: python -m collector.run grade --days-back "${{ github.event.inputs.days_back || 1 }}"
