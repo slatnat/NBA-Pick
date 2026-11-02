@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
 
 SCHEMA_SQL = """
@@ -83,7 +84,8 @@ class Supabase:
         if not self.url or not self.key:
             raise RuntimeError("set SUPABASE_URL and SUPABASE_KEY")
 
-    def _req(self, table: str, rows: list[dict], upsert: bool = False) -> int:
+    def _req(self, table: str, rows: list[dict], upsert: bool = False,
+             on_conflict: str | None = None) -> int:
         if not rows:
             return 0
         body = json.dumps(rows).encode()
@@ -94,8 +96,18 @@ class Supabase:
             "Prefer": "resolution=merge-duplicates,return=minimal"
             if upsert else "return=minimal",
         }
+        # PostgREST resolves merge-duplicates against the PRIMARY KEY unless
+        # told otherwise. Both upsert targets here key on a separate UNIQUE
+        # constraint and never send their bigserial id, so without on_conflict
+        # PostgREST cannot match a row, degrades to a plain insert, and the
+        # second write of the same game dies on 23505.
+        url = f"{self.url}/rest/v1/{table}"
+        if upsert and on_conflict:
+            # keep commas literal: PostgREST reads on_conflict as a
+            # comma-separated column list
+            url += f"?on_conflict={urllib.parse.quote(on_conflict, safe=',')}"
         req = urllib.request.Request(
-            f"{self.url}/rest/v1/{table}", data=body, headers=headers, method="POST"
+            url, data=body, headers=headers, method="POST"
         )
         try:
             with urllib.request.urlopen(req, timeout=40) as f:
@@ -113,10 +125,18 @@ class Supabase:
             total += self._req(table, rows[i : i + batch])
         return total
 
-    def upsert(self, table: str, rows: list[dict], batch: int = 500) -> int:
+    def upsert(self, table: str, rows: list[dict], on_conflict: str,
+               batch: int = 500) -> int:
+        """Insert-or-update, keyed on `on_conflict`.
+
+        `on_conflict` is required rather than optional: omitting it is the bug
+        that made every repeat collection of the same game fail, and it failed
+        at write time in production rather than anywhere a test would catch it.
+        """
         total = 0
         for i in range(0, len(rows), batch):
-            total += self._req(table, rows[i : i + batch], upsert=True)
+            total += self._req(table, rows[i : i + batch], upsert=True,
+                               on_conflict=on_conflict)
         return total
 
     def log_run(self, kind: str, games: int, prop_rows: int,

@@ -55,7 +55,7 @@ def collect(within: int, dry_run: bool) -> int:
         return 0
 
     sb = Supabase()
-    sb.upsert("games", [{
+    sb.upsert("games", on_conflict="espn_event_id", rows=[{
         "espn_event_id": g["espn_id"], "tip_utc": g["tip_utc"],
         "short_name": g["short_name"], "home_team": g["home"], "away_team": g["away"],
     } for g in due])
@@ -87,7 +87,7 @@ def grade(days_back: int, dry_run: bool) -> int:
         for r in rows:
             r["game_date"] = iso_day
         if not dry_run and rows:
-            total += sb.upsert("graded", rows)
+            total += sb.upsert("graded", rows, on_conflict="game_date,player,stat")
         print(f"  {g['short_name']:12s} {len(rows):4d} graded"
               + (f", {len(unmatched)} unmatched" if unmatched else ""))
 
