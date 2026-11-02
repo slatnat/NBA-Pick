@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.vercel/
+
+# env: keep the example, ignore every real one
+.env
+.env.*
+!.env.example

@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens, carried over from the Prop Line Ledger (Real) artifact so the
+ * product looks like the ledger you already use. Dark is the default; the
+ * light palette is opt-in via data-theme="light" on <html>.
+ *
+ * Tailwind v4 reads @theme directly: --color-over becomes bg-over, text-over,
+ * border-over, etc. No tailwind.config.js.
+ */
+
+@theme {
+  --font-display: var(--font-archivo), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: var(--font-plex-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-bg: #121519;
+  --color-surface: #1a1f26;
+  --color-surface-2: #222831;
+  --color-ink: #e8ebef;
+  --color-ink-2: #b3bcc8;
+  --color-muted: #8e99a7;
+  --color-rule: #2a3139;
+  --color-rule-2: #3a434e;
+
+  /* Over / under carry meaning everywhere: blue = over, orange = under. */
+  --color-over: #3987e5;
+  --color-under: #d95926;
+  --color-neutral: #7a8492;
+  --color-focus: #9085e9;
+}
+
+:root[data-theme="light"] {
+  --color-bg: #fbfbfc;
+  --color-surface: #ffffff;
+  --color-surface-2: #f4f5f7;
+  --color-ink: #14181f;
+  --color-ink-2: #4a535f;
+  --color-muted: #737d8b;
+  --color-rule: #e3e6eb;
+  --color-rule-2: #cfd4dc;
+  --color-over: #2a78d6;
+  --color-under: #eb6834;
+  --color-neutral: #8a929e;
+  --color-focus: #6250d6;
+  color-scheme: light;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Numbers line up in columns: every figure in the ledger uses this. */
+.num {
+  font-family: var(--font-data);
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
