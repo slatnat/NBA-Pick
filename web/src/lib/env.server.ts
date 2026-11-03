@@ -35,18 +35,20 @@ export const serverEnv = {
 };
 
 /**
- * Guard against the most expensive misconfiguration: a live Stripe key on a
- * preview deployment (real charges from a test branch) or a test key in
- * production (checkout "works" but nobody is ever billed).
+ * Guard against the expensive misconfiguration: a LIVE Stripe key on a preview
+ * or local deployment, which would charge real cards from a test branch.
+ *
+ * A TEST key in production is allowed on purpose: we test the whole flow on
+ * the real site before launch. isStripeTestMode() lets the UI label it.
  */
 export function assertStripeModeMatchesEnvironment(): void {
-  const key = serverEnv.stripeSecretKey();
-  const isLive = key.startsWith("sk_live_") || key.startsWith("rk_live_");
   const vercelEnv = process.env.VERCEL_ENV; // 'production' | 'preview' | 'development' | undefined
-  if (vercelEnv === "production" && !isLive) {
-    throw new Error("Production deployment is using a Stripe TEST key.");
-  }
-  if (vercelEnv && vercelEnv !== "production" && isLive) {
+  if (vercelEnv && vercelEnv !== "production" && !isStripeTestMode()) {
     throw new Error(`A ${vercelEnv} deployment is using a Stripe LIVE key.`);
   }
+}
+
+export function isStripeTestMode(): boolean {
+  const key = process.env.STRIPE_SECRET_KEY ?? "";
+  return !(key.startsWith("sk_live_") || key.startsWith("rk_live_"));
 }

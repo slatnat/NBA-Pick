@@ -1,11 +1,12 @@
 import { EDGE_HIGHLIGHT_PP, STAT_LABEL, fmt, type LedgerRow } from "@/lib/ledger";
-import { EdgeBadge, FairSplit, MovePill, TeamBadge } from "./primitives";
+import Link from "next/link";
+import { EdgeBadge, FairSplit, MovePill, ProTag, TeamBadge } from "./primitives";
 
 /**
  * One player prop. The card's border glows volt only when a real model edge
  * clears EDGE_HIGHLIGHT_PP; nothing the book alone says can light it up.
  */
-export function PropCard({ row, showPrices }: { row: LedgerRow; showPrices: boolean }) {
+export function PropCard({ row, showPrices, locked = false }: { row: LedgerRow; showPrices: boolean; locked?: boolean }) {
   const hot = row.edge != null && Math.abs(row.edge * 100) >= EDGE_HIGHLIGHT_PP;
   const side = row.edge == null ? undefined : row.edge > 0 ? "over" : "under";
   // get_ledger has no player-team column yet, so the badge shows the home side
@@ -39,14 +40,29 @@ export function PropCard({ row, showPrices }: { row: LedgerRow; showPrices: bool
         <MovePill move={row.line_move} open={row.open_line} />
       </div>
 
-      <FairSplit fairOver={row.fair_over} />
+      {locked ? (
+        <Link
+          href="/account?upgrade=1"
+          aria-label="Fair price, book odds and model edge are Pro features"
+          className="relative flex flex-col gap-2.5 overflow-hidden rounded-[10px] border border-dashed border-ink-600 p-3 hover:border-ink-500"
+        >
+          <span aria-hidden="true" className="flex justify-between font-mono text-xs text-ink-500"><span>O ██.█%</span><span>fair, no vig</span><span>U ██.█%</span></span>
+          <span aria-hidden="true" className="block h-2 rounded bg-gradient-to-r from-ink-700 to-ink-600" />
+          <span aria-hidden="true" className="grid grid-cols-3 gap-2"><span className="h-9 rounded-lg bg-ink-800" /><span className="h-9 rounded-lg bg-ink-800" /><span className="h-9 rounded-lg bg-ink-800" /></span>
+          <span className="absolute inset-0 flex items-center justify-center gap-2 bg-ink-950/55 text-[13px] font-bold text-fg"><ProTag />Fair price, odds &amp; edge</span>
+        </Link>
+      ) : (
+        <>
+        <FairSplit fairOver={row.fair_over} />
 
-      {showPrices && (
-        <dl className="grid grid-cols-3 gap-2 text-center">
-          <Price label="Over" value={row.over_price != null ? fmt.american(row.over_price) : "—"} />
-          <Price label="Under" value={row.under_price != null ? fmt.american(row.under_price) : "—"} />
-          <Price label="Hold" value={row.hold != null ? fmt.pct(row.hold) : "—"} muted />
-        </dl>
+        {showPrices && (
+          <dl className="grid grid-cols-3 gap-2 text-center">
+            <Price label="Over" value={row.over_price != null ? fmt.american(row.over_price) : "—"} />
+            <Price label="Under" value={row.under_price != null ? fmt.american(row.under_price) : "—"} />
+            <Price label="Hold" value={row.hold != null ? fmt.pct(row.hold) : "—"} muted />
+          </dl>
+        )}
+        </>
       )}
 
       <footer className="flex items-center justify-between border-t border-ink-700/70 pt-2.5">
@@ -60,7 +76,7 @@ export function PropCard({ row, showPrices }: { row: LedgerRow; showPrices: bool
         ) : (
           <span className="text-xs text-fg-3">Model edge</span>
         )}
-        <EdgeBadge edge={row.edge} side={side} />
+        {locked ? <ProTag /> : <EdgeBadge edge={row.edge} side={side} />}
       </footer>
     </article>
   );

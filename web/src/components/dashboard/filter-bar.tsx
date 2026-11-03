@@ -1,18 +1,19 @@
 "use client";
 
 import { PROP_CHIPS } from "@/lib/ledger";
+import { ProTag } from "./primitives";
 import { useUrlState } from "./use-url-state";
 
 /**
  * Sticky filter bar. Every control writes to the URL, so the server renders
  * the filtered page and the view is shareable.
  */
-export function FilterBar({ teams }: { teams: string[] }) {
+export function FilterBar({ teams, pro }: { teams: string[]; pro: boolean }) {
   const { params, set, pending } = useUrlState();
   const team = params.get("team") ?? "all";
   const prop = params.get("prop") ?? "all";
-  const lean = params.get("lean") ?? "all";
-  const prices = params.get("prices") !== "0";
+  const lean = pro ? (params.get("lean") ?? "all") : "all";
+  const prices = pro && params.get("prices") !== "0";
 
   return (
     <section
@@ -66,14 +67,16 @@ export function FilterBar({ teams }: { teams: string[] }) {
           ] as const
         ).map(([v, label]) => {
           const on = lean === v;
+          const blocked = !pro && v !== "all";
           return (
             <button
               key={v}
               type="button"
               aria-pressed={on}
-              onClick={() => set({ lean: v })}
+              aria-disabled={blocked}
+              onClick={() => !blocked && set({ lean: v })}
               className={`min-h-10 rounded-lg px-3 text-sm transition-colors ${
-                on ? "bg-fg font-bold text-ink-950" : "font-semibold text-fg-2 hover:text-fg"
+                on ? "bg-fg font-bold text-ink-950" : blocked ? "cursor-not-allowed font-semibold text-[#4b5563]" : "font-semibold text-fg-2 hover:text-fg"
               }`}
             >
               {label}
@@ -81,12 +84,14 @@ export function FilterBar({ teams }: { teams: string[] }) {
           );
         })}
       </div>
+      {!pro && <ProTag />}
 
       <button
         type="button"
         role="switch"
         aria-checked={prices}
-        onClick={() => set({ prices: prices ? "0" : null })}
+        aria-disabled={!pro}
+        onClick={() => pro && set({ prices: prices ? "0" : null })}
         className="ml-auto inline-flex min-h-11 items-center gap-2.5 rounded-[10px] border border-ink-700 bg-ink-850 px-3 text-sm hover:border-ink-600"
       >
         <span aria-hidden="true" className={`relative inline-block h-5 w-9 rounded-full transition-colors ${prices ? "bg-volt-500" : "bg-ink-600"}`}>
@@ -97,6 +102,7 @@ export function FilterBar({ teams }: { teams: string[] }) {
           />
         </span>
         Book Prices
+        {!pro && <ProTag />}
       </button>
     </section>
   );

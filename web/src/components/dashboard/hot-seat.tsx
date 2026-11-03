@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { STAT_LABEL, fmt, type LedgerRow } from "@/lib/ledger";
-import { EdgeBadge, MovePill, TeamBadge } from "./primitives";
+import { EdgeBadge, MovePill, ProTag, TeamBadge } from "./primitives";
 
 /**
  * Pinned banner at the top of the board.
@@ -16,11 +17,15 @@ export function HotSeat({
   plays,
   slateLabel,
   updated,
+  pro,
+  hiddenMovers,
 }: {
   movers: LedgerRow[];
   plays: LedgerRow[];
   slateLabel: string;
   updated: string | null;
+  pro: boolean;
+  hiddenMovers: number;
 }) {
   const [tab, setTab] = useState<"moves" | "model">(plays.length ? "model" : "moves");
 
@@ -63,12 +68,34 @@ export function HotSeat({
                   </div>
                 </li>
               ))}
+              {!pro && hiddenMovers > 0 && (
+                <li className="flex w-56 flex-none">
+                  <Link
+                    href="/account?upgrade=1"
+                    className="relative flex w-full flex-col justify-center gap-2 overflow-hidden rounded-[14px] border border-dashed border-ink-500 bg-[repeating-linear-gradient(135deg,var(--color-ink-850)_0_10px,var(--color-ink-900)_10px_20px)] p-3.5 hover:border-caution"
+                  >
+                    <ProTag />
+                    <span className="font-display text-[26px] font-extrabold leading-none">+{hiddenMovers} more moves</span>
+                    <span className="text-[13px] text-fg-2">Unlock the full Hot Seat</span>
+                  </Link>
+                </li>
+              )}
             </ul>
           ) : (
             <Empty title="No line has moved yet tonight" body="Moves show up after the second snapshot of each game, about an hour before tip." />
           ))}
 
-        {tab === "model" &&
+        {tab === "model" && !pro && (
+          <Link href="/account?upgrade=1" className="flex flex-wrap items-center gap-4 rounded-[14px] border border-dashed border-ink-500 bg-ink-950 px-5 py-4 hover:border-caution">
+            <ProTag />
+            <span className="min-w-0 flex-[1_1_300px]">
+              <span className="block font-bold">Model Plays is a Pro feature</span>
+              <span className="mt-1 block text-sm text-fg-2">When a model prices tonight&apos;s lines, Pro members see where it disagrees with the book.</span>
+            </span>
+            <span className="text-sm font-extrabold text-volt-500">Try Pro Free →</span>
+          </Link>
+        )}
+        {tab === "model" && pro &&
           (plays.length ? (
             <ul className="flex gap-3 overflow-x-auto pb-1">
               {plays.map((r) => {

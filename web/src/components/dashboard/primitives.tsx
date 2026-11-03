@@ -81,3 +81,16 @@ export function EdgeBadge({ edge, side }: { edge: number | null; side?: "over" |
     </span>
   );
 }
+
+/** Small yellow lock + PRO label used on every Pro-only control. */
+export function ProTag() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded bg-caution px-1.5 py-0.5 text-[10px] font-extrabold tracking-wider text-ink-950">
+      <svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16" fill="none">
+        <rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" strokeWidth="2" />
+        <path d="M5.5 7V5a2.5 2.5 0 015 0v2" stroke="currentColor" strokeWidth="2" />
+      </svg>
+      PRO
+    </span>
+  );
+}

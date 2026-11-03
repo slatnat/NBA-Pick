@@ -6,7 +6,7 @@ import { LogoMark } from "@/components/logo";
 import { useUrlState } from "./use-url-state";
 
 /** Top bar: brand, Today / History toggle, player search, account. */
-export function CommandBar({ initials, accountLabel }: { initials: string; accountLabel: string }) {
+export function CommandBar({ initials, accountLabel, pro }: { initials: string; accountLabel: string; pro: boolean }) {
   const { params, set } = useUrlState();
   const mode = params.get("mode") === "history" ? "history" : "today";
   const [q, setQ] = useState(params.get("q") ?? "");
@@ -51,6 +51,14 @@ export function CommandBar({ initials, accountLabel }: { initials: string; accou
           />
         </div>
 
+        {!pro && (
+          <Link
+            href="/account?upgrade=1"
+            className="inline-flex min-h-11 items-center rounded-[10px] bg-volt-500 px-4 text-sm font-extrabold text-ink-950 hover:bg-volt-400"
+          >
+            Upgrade to Pro
+          </Link>
+        )}
         <Link
           href="/account"
           aria-label={accountLabel}

@@ -65,7 +65,7 @@ export function Hero({ teaser }: { teaser: Teaser | null }) {
           and grades it by morning. Stop flipping between fifteen tabs.
         </p>
         <div className="mt-8"><WaitlistForm source="hero" /></div>
-        <p className="mt-3 text-[13px] text-fg-3">Free account at launch. Pro is $10/month with the first 7 days free. 21+.</p>
+        <p className="mt-3 text-[13px] text-fg-3">Free account at launch. Pro is $9.99/month with the first 7 days free. 21+.</p>
       </div>
 
       <div className="lift flex min-w-0 flex-[1_1_400px] flex-col gap-3 rounded-[18px] border border-ink-700 bg-ink-850 p-4">
@@ -230,7 +230,7 @@ export function Pricing() {
             <h3 className="text-xl font-bold">Pro</h3>
             <p className="mt-1 text-sm text-fg-3">The full analysis layer</p>
           </div>
-          <p className="flex items-baseline gap-2"><span className="font-display text-7xl font-extrabold leading-none">$10</span><span className="text-fg-3">/ month after your trial</span></p>
+          <p className="flex items-baseline gap-2"><span className="font-display text-7xl font-extrabold leading-none">$9.99</span><span className="text-fg-3">/ month after your trial</span></p>
           <ul className="flex flex-col gap-3 text-[15px] text-fg-2">
             <li className="text-sm font-bold text-fg">Everything in Free, plus:</li>
             {pro.map((f) => <li key={f} className="flex gap-2.5"><Check />{f}</li>)}
@@ -267,7 +267,7 @@ export function Faq() {
     ["Is this a picks service?", "No. LineDrift shows you the market and the results so you can make your own calls faster. It doesn't tell you what to bet."],
     ["When do lines show up?", "Each game is captured at least twice in the 75 minutes before tip, and graded by 9:30 AM Central the next morning."],
     ["Do hot streaks keep going?", "So far in our data, usually not: books move the line after a streak. Heat Check shows the streak next to how far the line has already moved, so you can judge it yourself."],
-    ["Will I be charged during the Pro trial?", "No. You pay $0 for 7 days and we email you 2 days before it ends. Cancel before day 7 and you're never charged."],
+    ["Will I be charged during the Pro trial?", "No. You pay $0 for 7 days, and we email you before the trial ends. Cancel before day 7 and you're never charged."],
   ];
   return (
     <section aria-labelledby="faq" className="border-t border-ink-700/60">
@@ -292,7 +292,11 @@ export function SiteFooter() {
           For information and entertainment only. Not betting advice. 21+. Not affiliated with the NBA or any sportsbook.
           Gambling problem? Call 1-800-GAMBLER.
         </p>
-        <Link href="/privacy" className="hover:text-fg">Privacy</Link>
+        <nav aria-label="Legal" className="flex gap-5">
+          <Link href="/terms" className="hover:text-fg">Terms</Link>
+          <Link href="/privacy" className="hover:text-fg">Privacy</Link>
+          <Link href="/refunds" className="hover:text-fg">Refunds</Link>
+        </nav>
       </div>
     </footer>
   );
