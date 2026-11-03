@@ -1,32 +1,34 @@
-import { fetchTeaser } from "@/lib/supabase/public";
+import { fetchBoard } from "@/lib/supabase/public";
+import { AutoRefresh } from "@/components/auto-refresh";
 import {
   Faq,
   Features,
-  HeatTeaser,
+  FinalCta,
   Hero,
+  LiveBoard,
   Pricing,
   SiteFooter,
   SiteHeader,
   Stats,
-  WaitlistCta,
 } from "@/components/marketing/sections";
 
-// Re-render at most every 5 minutes so tonight's counts stay fresh without
-// hitting the database on every visit.
-export const revalidate = 300;
+// Rebuilt at most once a minute (the collector polls every 15), and the page
+// re-fetches itself every minute while open, so the board stays live.
+export const revalidate = 60;
 
 export default async function Home() {
-  const teaser = await fetchTeaser();
+  const board = await fetchBoard();
   return (
     <>
+      <AutoRefresh seconds={60} />
       <SiteHeader />
       <main id="main">
-        <Hero teaser={teaser} />
-        <Stats />
+        <Hero board={board} />
+        <Stats board={board} />
+        <LiveBoard board={board} />
         <Features />
-        <HeatTeaser />
         <Pricing />
-        <WaitlistCta />
+        <FinalCta />
         <Faq />
       </main>
       <SiteFooter />

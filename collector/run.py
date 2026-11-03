@@ -153,10 +153,28 @@ def collect_kalshi(sports: list[Sport], sb: Supabase | None, force: bool = False
         sb.log_run("kalshi", 0, 0, 0, "kalshi quotes")
 
 
+def record_schedule(sport: Sport, sb: Supabase, days: int = 3) -> None:
+    """Store the next few days' games (no lines yet) so the site can say when
+    the next slate is. Rows without fd_event_id never reach the ledger."""
+    now = _now()
+    rows = []
+    for d in schedule._days(now, now + timedelta(days=days)):
+        for g in schedule.games_for(sport, d):
+            if g["status"] == "STATUS_SCHEDULED":
+                rows.append({"sport": sport.key, "espn_event_id": g["espn_id"], "tip_utc": g["tip_utc"],
+                             "short_name": g["short_name"], "home_team": g["home"], "away_team": g["away"]})
+    sb.upsert("games", _dedupe(rows, lambda r: r["espn_event_id"]), on_conflict="espn_event_id")
+
+
 def collect(sports: list[Sport], within: int | None, dry_run: bool, kalshi_force: bool) -> int:
     sb = None if dry_run else Supabase()
     rc = 0
     for sport in sports:
+        if sb is not None:
+            try:
+                record_schedule(sport, sb)
+            except Exception as e:  # schedule is a nicety; never block collection
+                print(f"[{sport.key}] schedule record failed: {e}")
         try:
             rc |= collect_sport(sport, sb, within)
         except Exception as e:  # one sport failing never blocks the other

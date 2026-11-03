@@ -8,6 +8,7 @@ import { FilterBar } from "@/components/dashboard/filter-bar";
 import { HistoryTracker } from "@/components/dashboard/history-tracker";
 import { HotSeat } from "@/components/dashboard/hot-seat";
 import { ProTag } from "@/components/dashboard/primitives";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { PropCard } from "@/components/dashboard/prop-card";
 
 export const metadata: Metadata = { title: "Command Center" };
@@ -33,6 +34,14 @@ export default async function DashboardPage({
 
   const [{ rows, total }, hot] = await Promise.all([fetchLedger(p, m.pro), fetchHotSeat(p.sport, p.date, m.pro)]);
 
+  // Opened without picking a sport, on a night with no NBA lines: if the NFL
+  // week has lines, open that instead of an empty board.
+  const filtered0 = p.prop !== "all" || p.team !== "all" || p.lean !== "all" || p.q !== "";
+  if (total === 0 && !raw.sport && !raw.date && !filtered0) {
+    const nfl = await fetchLedger({ ...p, sport: "NFL", limit: 1 }, m.pro);
+    if (nfl.total > 0) redirect("/dashboard?sport=NFL");
+  }
+
   const lastSeen = rows.reduce<string | null>((acc, r) => (!acc || r.last_seen > acc ? r.last_seen : acc), null);
   const filtered = p.prop !== "all" || p.team !== "all" || p.lean !== "all" || p.q !== "";
   const range = slateRange(p.sport, p.date);
@@ -52,6 +61,7 @@ export default async function DashboardPage({
 
   return (
     <main id="main" className="mx-auto max-w-[1320px] px-4 pb-16 pt-6 sm:px-6">
+      <AutoRefresh seconds={60} />
       <HotSeat
         movers={hot.movers}
         plays={hot.plays}

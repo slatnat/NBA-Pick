@@ -27,9 +27,9 @@ const jetbrains = localFont({
 });
 
 export const metadata: Metadata = {
-  title: { default: "LineDrift: every NBA prop line, before tip", template: "%s · LineDrift" },
+  title: { default: "LineDrift: live NBA & NFL prop lines", template: "%s · LineDrift" },
   description:
-    "Every NBA player prop, captured before tip, tracked as it moves, priced without the vig, and graded by morning.",
+    "Every NBA and NFL player prop on FanDuel, tracked as it moves, priced without the vig, with Kalshi's price and a matchup grade beside it.",
 };
 
 export const viewport: Viewport = {
