@@ -1,0 +1,87 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useUrlState } from "./use-url-state";
+
+/** Top bar: brand, Today / History toggle, player search, account. */
+export function CommandBar({ initials, accountLabel }: { initials: string; accountLabel: string }) {
+  const { params, set } = useUrlState();
+  const mode = params.get("mode") === "history" ? "history" : "today";
+  const [q, setQ] = useState(params.get("q") ?? "");
+
+  // Debounce search so typing doesn't fire a server render per keystroke.
+  useEffect(() => {
+    const current = params.get("q") ?? "";
+    if (q === current) return;
+    const t = setTimeout(() => set({ q: q.trim() || null }), 250);
+    return () => clearTimeout(t);
+  }, [q, params, set]);
+
+  return (
+    <header className="border-b border-ink-700/60 bg-ink-900">
+      <nav aria-label="Main" className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3 sm:px-6">
+        <Link href="/" translate="no" className="flex items-center gap-2.5 text-fg">
+          <Logo />
+          <span className="font-display text-2xl font-extrabold uppercase tracking-wide">Tipline</span>
+        </Link>
+
+        <div role="group" aria-label="View" className="mr-auto inline-flex gap-1 rounded-[11px] border border-ink-700 bg-ink-850 p-1">
+          <Seg on={mode === "today"} onClick={() => set({ mode: null })}>Today&apos;s Games</Seg>
+          <Seg on={mode === "history"} onClick={() => set({ mode: "history" })}>History Tracker</Seg>
+        </div>
+
+        <div className="relative min-w-0 flex-[0_1_280px]">
+          <label htmlFor="player-search" className="sr-only">Search players</label>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" className="pointer-events-none absolute left-3 top-3.5">
+            <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.6" className="text-fg-3" />
+            <path d="M11 11l3 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" className="text-fg-3" />
+          </svg>
+          <input
+            id="player-search"
+            name="q"
+            type="search"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Search a player…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            className="min-h-11 w-full rounded-[10px] border border-ink-700 bg-ink-850 pl-9 pr-3 text-[15px] text-fg placeholder:text-fg-3 hover:border-ink-600"
+          />
+        </div>
+
+        <Link
+          href="/account"
+          aria-label={accountLabel}
+          className="flex size-11 items-center justify-center rounded-full border border-ink-600 bg-ink-800 font-bold text-fg hover:border-ink-500"
+        >
+          {initials}
+        </Link>
+      </nav>
+    </header>
+  );
+}
+
+function Seg({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`min-h-10 rounded-lg px-3.5 text-sm transition-colors ${
+        on ? "bg-fg font-bold text-ink-950" : "font-semibold text-fg-2 hover:text-fg"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Logo() {
+  return (
+    <svg aria-hidden="true" width="26" height="26" viewBox="0 0 28 28" fill="none">
+      <rect width="28" height="28" rx="7" className="fill-volt-500" />
+      <path d="M7 9h14M14 9v11M9 15l5 5 5-5" stroke="#0b0e13" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
