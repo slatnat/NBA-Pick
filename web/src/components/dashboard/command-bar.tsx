@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { LogoMark } from "@/components/logo";
 import { useUrlState } from "./use-url-state";
 
 /** Top bar: brand, Today / History toggle, player search, account. */
@@ -22,7 +23,7 @@ export function CommandBar({ initials, accountLabel }: { initials: string; accou
     <header className="border-b border-ink-700/60 bg-ink-900">
       <nav aria-label="Main" className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3 sm:px-6">
         <Link href="/" translate="no" className="flex items-center gap-2.5 text-fg">
-          <Logo />
+          <LogoMark />
           <span className="font-display text-2xl font-extrabold uppercase tracking-wide">Tipline</span>
         </Link>
 
@@ -74,14 +75,5 @@ function Seg({ on, onClick, children }: { on: boolean; onClick: () => void; chil
     >
       {children}
     </button>
-  );
-}
-
-export function Logo() {
-  return (
-    <svg aria-hidden="true" width="26" height="26" viewBox="0 0 28 28" fill="none">
-      <rect width="28" height="28" rx="7" className="fill-volt-500" />
-      <path d="M7 9h14M14 9v11M9 15l5 5 5-5" stroke="#0b0e13" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   );
 }
