@@ -59,7 +59,12 @@ def tipping_within(minutes: int = 75, now: datetime | None = None) -> list[dict]
     """
     now = now or datetime.now(timezone.utc)
     horizon = now + timedelta(minutes=minutes)
+    # ESPN files games under the US Eastern date. After 00:00 UTC (7-8 PM
+    # Eastern) the UTC date has already rolled over, so tonight's late games
+    # sit under *yesterday's* UTC date. Without it, every run after ~6 PM
+    # Central found "nothing tips" while four games were still to come.
     dates = [
+        (now - timedelta(days=1)).strftime("%Y%m%d"),
         now.strftime("%Y%m%d"),
         (now + timedelta(days=1)).strftime("%Y%m%d"),
     ]
