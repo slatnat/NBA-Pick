@@ -37,6 +37,7 @@ def collect(within: int, dry_run: bool) -> int:
         if fd_id is None:
             print(f"  ! no FanDuel event matched {g['short_name']}")
             continue
+        g["fd_id"] = fd_id
         got = fanduel.props_for_event(fd_id)
         for r in got:
             r["minutes_to_tip"] = g["minutes_to_tip"]
@@ -56,7 +57,8 @@ def collect(within: int, dry_run: bool) -> int:
 
     sb = Supabase()
     sb.upsert("games", on_conflict="espn_event_id", rows=[{
-        "espn_event_id": g["espn_id"], "tip_utc": g["tip_utc"],
+        "espn_event_id": g["espn_id"], "fd_event_id": g.get("fd_id"),
+        "tip_utc": g["tip_utc"],
         "short_name": g["short_name"], "home_team": g["home"], "away_team": g["away"],
     } for g in due])
     n = sb.insert("prop_snapshots", rows)
