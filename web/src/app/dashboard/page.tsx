@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { PAGE_SIZE, fmt, parseParams } from "@/lib/ledger";
-import { fetchHistory, fetchHotSeat, fetchLedger } from "@/lib/ledger.server";
+import { PAGE_SIZE, fmt, parseParams, slateRange, todaySlate, type LedgerRow } from "@/lib/ledger";
+import { fetchHistory, fetchHotSeat, fetchLedger, fetchSlateNeighbors } from "@/lib/ledger.server";
 import { getMembership } from "@/lib/membership";
 import { FilterBar } from "@/components/dashboard/filter-bar";
 import { HistoryTracker } from "@/components/dashboard/history-tracker";
@@ -31,10 +31,21 @@ export default async function DashboardPage({
     );
   }
 
-  const [{ rows, total }, hot] = await Promise.all([fetchLedger(p, m.pro), fetchHotSeat(p.date, m.pro)]);
+  const [{ rows, total }, hot] = await Promise.all([fetchLedger(p, m.pro), fetchHotSeat(p.sport, p.date, m.pro)]);
 
   const lastSeen = rows.reduce<string | null>((acc, r) => (!acc || r.last_seen > acc ? r.last_seen : acc), null);
   const filtered = p.prop !== "all" || p.team !== "all" || p.lean !== "all" || p.q !== "";
+  const range = slateRange(p.sport, p.date);
+  const slateLabel = range.from === range.to ? fmt.slate(range.from) : `${fmt.slate(range.from)} – ${fmt.slate(range.to)}`;
+
+  // Empty board (no games today, or lines not posted yet): show when the next
+  // slate is and the most recent slate's results, so the page is never blank.
+  let fallback: { next: string | null; last: string | null; rows: LedgerRow[] } | null = null;
+  if (total === 0 && !filtered) {
+    const n = await fetchSlateNeighbors(p.sport, p.date);
+    const lastRows = n.last ? (await fetchLedger({ ...p, date: n.last, limit: PAGE_SIZE }, m.pro)).rows : [];
+    fallback = { next: n.next, last: n.last, rows: lastRows };
+  }
   const more = new URLSearchParams();
   for (const [k, v] of Object.entries(raw)) if (typeof v === "string") more.set(k, v);
   more.set("limit", String(p.limit + PAGE_SIZE));
@@ -46,7 +57,7 @@ export default async function DashboardPage({
         plays={hot.plays}
         hiddenMovers={hot.hiddenMovers}
         pro={m.pro}
-        slateLabel={fmt.slate(p.date)}
+        slateLabel={`${p.sport} · ${slateLabel}`}
         updated={lastSeen ? fmt.tip(lastSeen) : null}
       />
 
@@ -79,21 +90,74 @@ export default async function DashboardPage({
             </div>
           )}
         </>
-      ) : (
+      ) : filtered ? (
         <div className="mt-3 rounded-[14px] border border-dashed border-ink-600 px-4 py-10 text-center text-fg-3">
-          {filtered ? (
-            <>
-              No lines match these filters.{" "}
-              <Link href="/dashboard" className="font-bold text-volt-500 hover:text-volt-300">Clear Filters</Link>
-            </>
-          ) : (
-            "No lines on the board yet. Games are captured in the 75 minutes before tip."
-          )}
+          No lines match these filters.{" "}
+          <Link href={p.sport === "NFL" ? "/dashboard?sport=NFL" : "/dashboard"} className="font-bold text-volt-500 hover:text-volt-300">
+            Clear Filters
+          </Link>
         </div>
+      ) : (
+        <EmptySlate sport={p.sport} isToday={p.date === todaySlate()} fallback={fallback} pro={m.pro} showPrices={m.pro && p.prices} />
       )}
 
       <Disclaimer />
     </main>
+  );
+}
+
+function EmptySlate({
+  sport,
+  isToday,
+  fallback,
+  pro,
+  showPrices,
+}: {
+  sport: "NBA" | "NFL";
+  isToday: boolean;
+  fallback: { next: string | null; last: string | null; rows: LedgerRow[] } | null;
+  pro: boolean;
+  showPrices: boolean;
+}) {
+  const next = fallback?.next;
+  const nextHref = next ? `/dashboard?${new URLSearchParams({ ...(sport === "NFL" ? { sport } : {}), date: next })}` : null;
+  return (
+    <>
+      <section className="mt-3 rounded-[14px] border border-ink-700 bg-ink-850 px-5 py-6">
+        <h2 className="font-display text-2xl font-extrabold uppercase">
+          {isToday ? `No ${sport} lines on the board yet` : `No ${sport} lines for this date`}
+        </h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-fg-2">
+          {next ? (
+            <>
+              Next slate: <strong className="text-fg">{fmt.slate(next)}</strong>.{" "}
+              {sport === "NBA"
+                ? "Lines appear about 10 hours before tip and update every 15 minutes in the final hour."
+                : "Lines appear up to a week before kickoff and update every 15 minutes in the final hour."}{" "}
+              {nextHref && (
+                <Link href={nextHref} className="font-bold text-volt-500 hover:text-volt-300">View that slate</Link>
+              )}
+            </>
+          ) : (
+            "The next slate isn't on the schedule yet. Lines appear as soon as FanDuel posts them."
+          )}
+        </p>
+      </section>
+
+      {fallback?.last && fallback.rows.length > 0 && (
+        <section aria-labelledby="last-slate" className="mt-8">
+          <h2 id="last-slate" className="flex flex-wrap items-baseline gap-x-3 font-display text-xl font-extrabold uppercase">
+            Last slate · {fmt.slate(fallback.last)}
+            <span className="font-sans text-sm font-semibold normal-case text-fg-3">final lines and results</span>
+          </h2>
+          <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-3.5">
+            {fallback.rows.map((r) => (
+              <PropCard key={`${r.fd_event_id}-${r.player}-${r.stat}`} row={r} showPrices={showPrices} locked={!pro} />
+            ))}
+          </div>
+        </section>
+      )}
+    </>
   );
 }
 
@@ -103,7 +167,7 @@ function UpgradeBanner({ trialUsed }: { trialUsed: boolean }) {
       <ProTag />
       <p className="min-w-0 flex-[1_1_380px] text-sm leading-relaxed text-fg-2">
         <strong className="text-fg">You&apos;re on Free.</strong> You see every line and how it moved. Pro adds the fair no-vig
-        price, book odds, the full Hot Seat, Heat Check and the season&apos;s history.
+        price, Kalshi&apos;s price beside FanDuel&apos;s, matchup grades, book odds, the full Hot Seat and the season&apos;s history.
       </p>
       <Link
         href="/account?upgrade=1"
@@ -137,7 +201,9 @@ function HistoryLocked({ trialUsed }: { trialUsed: boolean }) {
 function Disclaimer() {
   return (
     <p className="mt-8 text-xs leading-relaxed text-fg-3">
-      Lines from the last pre-tip snapshot. Fair % removes the book&apos;s margin. Model edge appears only where a model
+      Lines from the last pre-tip snapshot. Fair % removes FanDuel&apos;s margin. Kalshi is shown only when its market is
+      quoted within 6¢. Matchup grades rank the opponent&apos;s defense against the player&apos;s position this season (A+ = allows the
+      most, F = the least); they describe the matchup, not whether a line is mispriced. Model edge appears only where a model
       has priced the same line. Not betting advice. 21+. Gambling problem? Call 1-800-GAMBLER.
     </p>
   );

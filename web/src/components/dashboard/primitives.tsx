@@ -1,4 +1,4 @@
-import { EDGE_HIGHLIGHT_PP, fmt } from "@/lib/ledger";
+import { EDGE_HIGHLIGHT_PP, POSITION_GROUP_LABEL, STAT_LABEL, fmt, kalshiMid, positionGroup, type Grade, type LedgerRow } from "@/lib/ledger";
 
 /**
  * Team monogram. Placeholder for logos: NBA team logos are trademarks and
@@ -92,5 +92,130 @@ export function ProTag() {
       </svg>
       PRO
     </span>
+  );
+}
+
+/** "#c8102e" relative luminance, to pick white or dark text on a team color. */
+function luminance(hex: string): number {
+  const n = parseInt(hex, 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
+}
+
+function initials(name: string): string {
+  const parts = name.replace(/\b(Jr|Sr|II|III|IV)\.?$/i, "").trim().split(/\s+/);
+  const first = parts[0]?.[0] ?? "";
+  const last = parts.length > 1 ? parts[parts.length - 1]![0] ?? "" : "";
+  return (first + last).toUpperCase();
+}
+
+/**
+ * Player avatar: initials on the team's color, team abbreviation underneath.
+ * No photos: player headshots belong to ESPN / the leagues, and using them on
+ * a paid product needs a license.
+ */
+export function PlayerAvatar({ name, team, color }: { name: string; team: string | null; color: string | null }) {
+  const hex = color && /^[0-9a-f]{6}$/i.test(color) ? color : null;
+  const dark = hex ? luminance(hex) > 0.45 : false;
+  return (
+    <span aria-hidden="true" className="flex w-14 flex-none flex-col items-center gap-1">
+      <span
+        translate="no"
+        className={`flex size-12 items-center justify-center rounded-full font-display text-lg font-extrabold tracking-wide ring-2 ring-ink-700 ${
+          hex ? (dark ? "text-ink-950" : "text-white") : "bg-ink-800 text-fg-2"
+        }`}
+        style={hex ? { background: `linear-gradient(145deg, #${hex}, #${hex}cc)` } : undefined}
+      >
+        {initials(name) || "?"}
+      </span>
+      <span translate="no" className="font-mono text-[11px] font-bold text-fg-3">{team ?? "—"}</span>
+    </span>
+  );
+}
+
+const GRADE_STYLE: Record<Grade, string> = {
+  "A+": "bg-volt-500 text-ink-950 shadow-[0_0_18px_rgb(61_245_160/0.45)]",
+  A: "bg-volt-500/85 text-ink-950",
+  B: "bg-over/20 text-over",
+  C: "bg-ink-700 text-fg-2",
+  D: "bg-under/15 text-under/90",
+  F: "bg-under/25 text-under",
+};
+
+/**
+ * Matchup grade: the opponent's defense ranked against this player's
+ * position for this stat, from this season's box scores. A+ = the five
+ * defenses that allow the most; F = the five that allow the least. It
+ * describes the matchup, not whether the line is mispriced.
+ */
+export function GradeBadge({ row }: { row: LedgerRow }) {
+  const grade = row.matchup_grade;
+  const group = positionGroup(row.sport, row.pos);
+  if (!grade || row.matchup_rank == null || row.matchup_n == null || !row.opponent || !group) {
+    return (
+      <span className="flex w-14 flex-none flex-col items-center gap-1" title="Not enough games yet to grade this matchup">
+        <span className="flex size-12 items-center justify-center rounded-xl border border-dashed border-ink-600 font-display text-lg font-bold text-fg-3">–</span>
+        <span className="text-[10px] font-bold uppercase tracking-wider text-fg-3">Matchup</span>
+      </span>
+    );
+  }
+  const softest = row.matchup_n - row.matchup_rank + 1; // 1 = allows the most
+  const label = `Matchup ${grade}: ${row.opponent} allows the ${ordinal(softest)} most ${STAT_LABEL[row.stat].toLowerCase()} to ${POSITION_GROUP_LABEL[group]} of ${row.matchup_n} teams`;
+  return (
+    <span className="flex w-14 flex-none flex-col items-center gap-1" title={label}>
+      <span className={`flex size-12 items-center justify-center rounded-xl font-display text-2xl font-extrabold ${GRADE_STYLE[grade]}`}>
+        <span className="sr-only">{label}</span>
+        <span aria-hidden="true">{grade}</span>
+      </span>
+      <span aria-hidden="true" className="text-[10px] font-bold uppercase tracking-wider text-fg-3">
+        {grade === "A+" || grade === "A" ? "Soft" : grade === "F" || grade === "D" ? "Tough" : "Neutral"}
+      </span>
+    </span>
+  );
+}
+
+/** Locked stand-in for the grade on Free. */
+export function GradeLocked() {
+  return (
+    <span className="flex w-14 flex-none flex-col items-center gap-1">
+      <span className="flex size-12 items-center justify-center rounded-xl border border-dashed border-ink-600 bg-ink-800 font-display text-lg font-bold text-ink-500">
+        <span aria-hidden="true">A?</span>
+        <span className="sr-only">Matchup grade is a Pro feature</span>
+      </span>
+      <ProTag />
+    </span>
+  );
+}
+
+function ordinal(n: number): string {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`;
+}
+
+/**
+ * FanDuel's no-vig over % next to Kalshi's mid price for the same line.
+ * Shown only when Kalshi's book is tight (kalshiMid); a gap of 5+ points is
+ * flagged because two live markets disagreeing that much is worth a look.
+ */
+export function KalshiCompare({ row }: { row: LedgerRow }) {
+  const k = kalshiMid(row);
+  if (k == null) return null;
+  const fd = row.fair_over;
+  const gap = fd != null ? k - fd : null;
+  const big = gap != null && Math.abs(gap) >= 0.05;
+  return (
+    <div className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 font-mono text-xs ${big ? "border-caution/60 bg-caution/5" : "border-ink-700 bg-ink-950"}`}>
+      <span className="text-fg-3">Kalshi over</span>
+      <span className="font-bold text-fg">{fmt.pct(k)}</span>
+      {gap != null && (
+        <span className={big ? "font-bold text-caution" : "text-fg-3"}>
+          {fmt.edge(gap)} vs FD
+        </span>
+      )}
+    </div>
   );
 }

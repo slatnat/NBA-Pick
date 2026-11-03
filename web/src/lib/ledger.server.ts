@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { type DashboardParams, type LedgerRow } from "@/lib/ledger";
+import { slateRange, type DashboardParams, type LedgerRow, type Sport } from "@/lib/ledger";
 
 /** How many Hot Seat moves a Free member sees before the Pro lock. */
 export const FREE_MOVERS = 3;
@@ -19,6 +19,14 @@ function source(pro: boolean) {
 function asRows(data: unknown): LedgerRow[] {
   return ((data ?? []) as Partial<LedgerRow>[]).map((r) => ({
     espn_event_id: null,
+    matchup_rank: null,
+    matchup_n: null,
+    matchup_grade: null,
+    matchup_score: null,
+    matchup_allowed: null,
+    kalshi_bid: null,
+    kalshi_ask: null,
+    kalshi_volume: null,
     over_price: null,
     under_price: null,
     fair_over: null,
@@ -35,9 +43,14 @@ function asRows(data: unknown): LedgerRow[] {
  * Filtering happens in the database, not the browser: a full slate is ~1,300
  * markets, so the URL's filters are applied by PostgREST and one page returns.
  */
+function args(sport: Sport, date: string) {
+  const { from, to } = slateRange(sport, date);
+  return { p_from: from, p_to: to, p_sport: sport };
+}
+
 export async function fetchLedger(p: DashboardParams, pro: boolean) {
   const supabase = await createClient();
-  let query = supabase.rpc(source(pro), { p_from: p.date, p_to: p.date }, { count: "exact" }).select("*");
+  let query = supabase.rpc(source(pro), args(p.sport, p.date), { count: "exact" }).select("*");
 
   if (p.prop !== "all") query = query.eq("stat", p.prop);
   if (p.team !== "all") query = query.or(`away_team.eq.${p.team},home_team.eq.${p.team}`);
@@ -60,14 +73,14 @@ export async function fetchLedger(p: DashboardParams, pro: boolean) {
  *   plays  = largest model edges (Pro only; empty until a model writes to
  *            public.projections)
  */
-export async function fetchHotSeat(date: string, pro: boolean) {
+export async function fetchHotSeat(sport: Sport, date: string, pro: boolean) {
   const supabase = await createClient();
-  const ledger = (columns: string) => supabase.rpc(source(pro), { p_from: date, p_to: date }).select(columns);
+  const ledger = (columns: string) => supabase.rpc(source(pro), args(sport, date)).select(columns);
 
   // PostgREST can't sort by abs(), so fetch every moved line and rank here.
   const [moves, plays, teams] = await Promise.all([
     ledger("*").neq("line_move", 0).limit(1000),
-    pro ? supabase.rpc("get_ledger", { p_from: date, p_to: date }).select("*").not("edge", "is", null).limit(1000) : Promise.resolve({ data: [] }),
+    pro ? supabase.rpc("get_ledger", args(sport, date)).select("*").not("edge", "is", null).limit(1000) : Promise.resolve({ data: [] }),
     ledger("away_team,home_team").limit(3000),
   ]);
 
@@ -102,4 +115,19 @@ export async function fetchHistory(): Promise<HistorySummary[]> {
   const { data, error } = await supabase.rpc("get_history_summary", { p_from: null, p_to: null });
   if (error) throw new Error(`get_history_summary failed: ${error.message}`);
   return (data ?? []) as HistorySummary[];
+}
+
+/**
+ * For an empty board: the most recent slate that had lines (to show its
+ * results instead of a blank page) and the next scheduled one.
+ */
+export async function fetchSlateNeighbors(sport: Sport, date: string) {
+  const supabase = await createClient();
+  const dayBefore = new Date(`${date}T12:00:00Z`);
+  dayBefore.setUTCDate(dayBefore.getUTCDate() - 1);
+  const [last, next] = await Promise.all([
+    supabase.rpc("last_slate_date", { p_sport: sport, p_before: dayBefore.toISOString().slice(0, 10) }),
+    supabase.rpc("next_slate_date", { p_sport: sport, p_after: date }),
+  ]);
+  return { last: (last.data as string | null) ?? null, next: (next.data as string | null) ?? null };
 }

@@ -12,6 +12,7 @@ export function FilterBar({ teams, pro }: { teams: string[]; pro: boolean }) {
   const { params, set, pending } = useUrlState();
   const team = params.get("team") ?? "all";
   const prop = params.get("prop") ?? "all";
+  const sport = params.get("sport")?.toUpperCase() === "NFL" ? "NFL" : "NBA";
   const lean = pro ? (params.get("lean") ?? "all") : "all";
   const prices = pro && params.get("prices") !== "0";
 
@@ -38,7 +39,7 @@ export function FilterBar({ teams, pro }: { teams: string[]; pro: boolean }) {
       </div>
 
       <div role="group" aria-label="Prop type" className="flex flex-wrap gap-1.5">
-        {PROP_CHIPS.map((c) => {
+        {PROP_CHIPS[sport].map((c) => {
           const on = prop === c.value;
           return (
             <button

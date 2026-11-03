@@ -56,7 +56,7 @@ export function HotSeat({
               {movers.map((r) => (
                 <li key={`${r.fd_event_id}-${r.player}-${r.stat}`} className="lift flex w-56 flex-none flex-col gap-2.5 rounded-[14px] border border-ink-700 bg-ink-950 p-3.5">
                   <div className="flex items-center gap-2.5">
-                    <TeamBadge team={r.home_team ?? "NBA"} size="sm" />
+                    <TeamBadge team={r.player_team ?? r.home_team ?? r.sport} size="sm" />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold">{r.player}</p>
                       <p className="text-xs text-fg-3">{STAT_LABEL[r.stat]}</p>

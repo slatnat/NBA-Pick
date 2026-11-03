@@ -9,6 +9,7 @@ import { useUrlState } from "./use-url-state";
 export function CommandBar({ initials, accountLabel, pro }: { initials: string; accountLabel: string; pro: boolean }) {
   const { params, set } = useUrlState();
   const mode = params.get("mode") === "history" ? "history" : "today";
+  const sport = params.get("sport")?.toUpperCase() === "NFL" ? "NFL" : "NBA";
   const [q, setQ] = useState(params.get("q") ?? "");
 
   // Debounce search so typing doesn't fire a server render per keystroke.
@@ -26,6 +27,16 @@ export function CommandBar({ initials, accountLabel, pro }: { initials: string; 
           <LogoMark />
           <span className="font-display text-2xl font-extrabold uppercase tracking-wide">LineDrift</span>
         </Link>
+
+        <div role="group" aria-label="Sport" className="inline-flex gap-1 rounded-[11px] border border-ink-600 bg-ink-850 p-1">
+          {/* switching sport drops sport-specific filters (prop, team) */}
+          <SportSeg on={sport === "NBA"} onClick={() => set({ sport: null, prop: null, team: null, date: null })}>
+            <span aria-hidden="true">🏀</span> NBA
+          </SportSeg>
+          <SportSeg on={sport === "NFL"} onClick={() => set({ sport: "NFL", prop: null, team: null, date: null })}>
+            <span aria-hidden="true">🏈</span> NFL
+          </SportSeg>
+        </div>
 
         <div role="group" aria-label="View" className="mr-auto inline-flex gap-1 rounded-[11px] border border-ink-700 bg-ink-850 p-1">
           <Seg on={mode === "today"} onClick={() => set({ mode: null })}>Today&apos;s Games</Seg>
@@ -79,6 +90,21 @@ function Seg({ on, onClick, children }: { on: boolean; onClick: () => void; chil
       onClick={onClick}
       className={`min-h-10 rounded-lg px-3.5 text-sm transition-colors ${
         on ? "bg-fg font-bold text-ink-950" : "font-semibold text-fg-2 hover:text-fg"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function SportSeg({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`min-h-10 rounded-lg px-4 font-display text-base font-extrabold uppercase tracking-wide transition-colors ${
+        on ? "bg-volt-500 text-ink-950" : "text-fg-2 hover:text-fg"
       }`}
     >
       {children}

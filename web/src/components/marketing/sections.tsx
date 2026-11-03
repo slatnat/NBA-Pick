@@ -265,7 +265,7 @@ export function WaitlistCta() {
 export function Faq() {
   const qs = [
     ["Is this a picks service?", "No. LineDrift shows you the market and the results so you can make your own calls faster. It doesn't tell you what to bet."],
-    ["When do lines show up?", "Each game is captured at least twice in the 75 minutes before tip, and graded by 9:30 AM Central the next morning."],
+    ["When do lines show up?", "NBA lines appear about 10 hours before tip, NFL lines up to a week before kickoff. Both update more often as the game gets closer, every 15 minutes in the final hour, and are graded by 9:30 AM Central the next morning."],
     ["Do hot streaks keep going?", "So far in our data, usually not: books move the line after a streak. Heat Check shows the streak next to how far the line has already moved, so you can judge it yourself."],
     ["Will I be charged during the Pro trial?", "No. You pay $0 for 7 days, and we email you before the trial ends. Cancel before day 7 and you're never charged."],
   ];
