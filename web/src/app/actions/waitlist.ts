@@ -26,7 +26,7 @@ export async function joinWaitlist(_prev: WaitlistState, form: FormData): Promis
       console.error("waitlist insert failed", error);
       return { status: "error", message: "Something went wrong on our end. Try again in a minute." };
     }
-    return { status: "ok", message: "You're in. We'll email you the day Tipline opens." };
+    return { status: "ok", message: "You're in. We'll email you the day LineDrift opens." };
   } catch (e) {
     console.error("waitlist insert threw", e);
     return { status: "error", message: "Something went wrong on our end. Try again in a minute." };

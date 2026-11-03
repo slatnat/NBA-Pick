@@ -24,7 +24,7 @@ export function CommandBar({ initials, accountLabel }: { initials: string; accou
       <nav aria-label="Main" className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3 sm:px-6">
         <Link href="/" translate="no" className="flex items-center gap-2.5 text-fg">
           <LogoMark />
-          <span className="font-display text-2xl font-extrabold uppercase tracking-wide">Tipline</span>
+          <span className="font-display text-2xl font-extrabold uppercase tracking-wide">LineDrift</span>
         </Link>
 
         <div role="group" aria-label="View" className="mr-auto inline-flex gap-1 rounded-[11px] border border-ink-700 bg-ink-850 p-1">

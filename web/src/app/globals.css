@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * Tipline design tokens.
+ * LineDrift design tokens.
  *
  * Tailwind v4 has no tailwind.config.js: the theme lives here, in @theme.
  * Every --color-* below becomes bg-*, text-*, border-*, ring-* etc.

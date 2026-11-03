@@ -27,7 +27,7 @@ const jetbrains = localFont({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Tipline: NBA prop lines before tip", template: "%s · Tipline" },
+  title: { default: "LineDrift: every NBA prop line, before tip", template: "%s · LineDrift" },
   description:
     "Every NBA player prop, captured before tip, tracked as it moves, priced without the vig, and graded by morning.",
 };
