@@ -13,10 +13,10 @@ name: collect
 # 75-minute window, so every game is seen at least twice -- which is also how
 # line movement gets captured.
 
+# The clock is Vercel Cron (web/vercel.json -> /api/cron/fetch-lines), which
+# dispatches this workflow at :05 each hour 16:00-04:00 UTC. GitHub's own
+# schedule trigger was removed: it ran hours late or not at all.
 on:
-  schedule:
-    - cron: '5 16-23 * * *'   # 16:05 - 23:05 UTC
-    - cron: '5 0-4 * * *'     # 00:05 - 04:05 UTC (late West Coast tips)
   workflow_dispatch:
     inputs:
       within:
