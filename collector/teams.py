@@ -50,8 +50,24 @@ MASCOT = {
 }
 
 
-def mascot(abbr: str | None) -> str | None:
-    return MASCOT.get((abbr or "").upper())
+# NFL: last word of FanDuel's team name ("San Francisco 49ers" -> "49ers").
+NFL_MASCOT = {
+    "ARI": "cardinals", "ATL": "falcons", "BAL": "ravens", "BUF": "bills",
+    "CAR": "panthers", "CHI": "bears", "CIN": "bengals", "CLE": "browns",
+    "DAL": "cowboys", "DEN": "broncos", "DET": "lions", "GB": "packers",
+    "HOU": "texans", "IND": "colts", "JAX": "jaguars", "JAC": "jaguars",
+    "KC": "chiefs", "LV": "raiders", "LAC": "chargers", "LAR": "rams", "LA": "rams",
+    "MIA": "dolphins", "MIN": "vikings", "NE": "patriots", "NO": "saints",
+    "NYG": "giants", "NYJ": "jets", "PHI": "eagles", "PIT": "steelers",
+    "SF": "49ers", "SEA": "seahawks", "TB": "buccaneers", "TEN": "titans",
+    "WSH": "commanders", "WAS": "commanders",
+}
+
+BY_SPORT = {"NBA": MASCOT, "NFL": NFL_MASCOT}
+
+
+def mascot(abbr: str | None, sport: str = "NBA") -> str | None:
+    return BY_SPORT[sport].get((abbr or "").upper())
 
 
 def split_event_name(name: str) -> tuple[str, str] | None:
@@ -75,7 +91,8 @@ def match_event(espn_game: dict, fd_slate: list[dict]) -> str | None:
     Requires BOTH sides to match. An either-side match would happily pair the
     wrong two teams on a night when one franchise appears twice in the feed.
     """
-    want_away, want_home = mascot(espn_game.get("away")), mascot(espn_game.get("home"))
+    sport = espn_game.get("sport", "NBA")
+    want_away, want_home = mascot(espn_game.get("away"), sport), mascot(espn_game.get("home"), sport)
     if not want_away or not want_home:
         return None
     for ev in fd_slate:

@@ -1,156 +1,297 @@
-"""Entry point for both GitHub Actions jobs.
+"""Entry point for the GitHub Actions jobs.
 
-  python -m collector.run collect   # grab pre-game lines for games tipping soon
-  python -m collector.run grade     # settle yesterday's lines against box scores
+  python -m collector.run collect  [--sport all|NBA|NFL]   # lines (+ Kalshi hourly)
+  python -m collector.run grade    [--sport all] [--days-back 1]
+  python -m collector.run rosters  [--sport all]
+  python -m collector.run backfill --sport NBA --since 2026-10-20
 
-`collect` is schedule-driven, not clock-driven: it asks ESPN what tips in the
-next --within minutes and takes only those. Run it often; when nothing is close
-to tipping it exits in seconds.
+`collect` is schedule-driven, not clock-driven: it asks ESPN what tips inside
+each sport's window and polls a game only when its cadence says it is due
+(sports.py). It stores a market only when it changed (both sides together).
+
+`grade` stores every player's box score for yesterday's finals, settles our
+stored lines, refreshes defense-vs-position rankings, and syncs rosters.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
-from . import boxscore, fanduel, schedule, teams
+from . import boxscore, fanduel, kalshi, rosters, schedule, teams
 from .db import Supabase
+from .sports import Sport, cadence_for, is_due, pick
 
-_match_fd_event = teams.match_event
+KALSHI_EVERY_MIN = 55
 
 
-def collect(within: int, dry_run: bool) -> int:
-    due = schedule.tipping_within(within)
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _dedupe(rows: list[dict], key) -> list[dict]:
+    seen, out = set(), []
+    for r in rows:
+        k = key(r)
+        if k not in seen:
+            seen.add(k)
+            out.append(r)
+    return out
+
+
+# --------------------------------------------------------------- collect
+
+def _changed_only(sb: Supabase, fd_id: str, rows: list[dict]) -> list[dict]:
+    """Keep every side of a (player, stat) market whose line or price moved."""
+    last = {(r["player"], r["stat"], r["side"]): (r["line"], r["price"])
+            for r in (sb.rpc("latest_snapshot", {"p_fd_event_id": fd_id}) or [])}
+    moved = {(r["player"], r["stat"]) for r in rows
+             if last.get((r["player"], r["stat"], r["side"])) != (r["line"], r["price"])}
+    return [r for r in rows if (r["player"], r["stat"]) in moved]
+
+
+def collect_sport(sport: Sport, sb: Supabase | None, within: int | None) -> int:
+    due = schedule.tipping_within(sport, within)
     if not due:
-        print(f"nothing tips within {within} min; exiting")
+        print(f"[{sport.key}] nothing tips within {within or sport.window_min} min")
         return 0
+    print(f"[{sport.key}] {len(due)} game(s) in window")
 
-    print(f"{len(due)} game(s) tipping within {within} min:")
+    fd = fanduel.slate(sport)
+    now = _now()
+    rows, polled, skipped = [], [], 0
     for g in due:
-        print(f"  {g['short_name']:12s} T-{g['minutes_to_tip']:.0f}m")
-
-    fd = fanduel.slate()
-    sb = None if dry_run else Supabase()
-    now = datetime.now(timezone.utc)
-    rows, games_seen, skipped = [], 0, 0
-    for g in due:
-        fd_id = _match_fd_event(g, fd)
+        fd_id = teams.match_event(g, fd)
         if fd_id is None:
-            print(f"  ! no FanDuel event matched {g['short_name']}")
+            print(f"  ! no FanDuel event for {g['short_name']}")
             continue
         g["fd_id"] = fd_id
         if sb is not None:
-            last = sb.last_fetch(fd_id)
+            last = sb.last_polled(g["espn_id"])
             since = None if last is None else (now - last).total_seconds() / 60
-            if not schedule.is_due(g["minutes_to_tip"], since):
+            if not is_due(sport, g["minutes_to_tip"], since):
                 skipped += 1
-                print(f"  {g['short_name']:12s} not due (polled {since:.0f}m ago, "
-                      f"every {schedule.cadence_for(g['minutes_to_tip'])}m at T-{g['minutes_to_tip']:.0f}m)")
                 continue
-        got = fanduel.props_for_event(fd_id)
+        got = fanduel.props_for_event(sport, fd_id)
         for r in got:
             r["minutes_to_tip"] = g["minutes_to_tip"]
-        rows += got
-        games_seen += 1
-        print(f"  {g['short_name']:12s} {len(got):4d} rows")
+        polled.append((g, got))
+        print(f"  {g['short_name']:12s} T-{g['minutes_to_tip']:>6.0f}m "
+              f"(every {cadence_for(sport, g['minutes_to_tip'])}m) {len(got):4d} rows")
 
-    if games_seen == 0:
-        print(f"nothing due this run ({skipped} game(s) polled recently)")
-        return 0
-
+    all_rows = [r for _, got in polled for r in got]
+    games_with_rows = sum(1 for _, got in polled if got)
     try:
-        fanduel.check_volume(rows, games_seen)
+        fanduel.check_volume(sport, all_rows, games_with_rows)
     except fanduel.ShapeChanged as e:
         print(f"ABORT: {e}", file=sys.stderr)
         return 1
 
-    if dry_run:
-        print(f"dry run: would write {len(rows)} rows over {games_seen} games")
+    if sb is None:
+        print(f"[{sport.key}] dry run: {len(all_rows)} rows over {len(polled)} polled, {skipped} not due")
         return 0
 
-    sb.upsert("games", on_conflict="espn_event_id", rows=[{
-        "espn_event_id": g["espn_id"], "fd_event_id": g.get("fd_id"),
-        "tip_utc": g["tip_utc"],
-        "short_name": g["short_name"], "home_team": g["home"], "away_team": g["away"],
-    } for g in due if g.get("fd_id")])
+    matched = [g for g in due if g.get("fd_id")]
+    unmatched = [g for g in due if not g.get("fd_id")]
+    base = lambda g: {"sport": sport.key, "espn_event_id": g["espn_id"], "tip_utc": g["tip_utc"],
+                      "short_name": g["short_name"], "home_team": g["home"], "away_team": g["away"]}
+    sb.upsert("games", [dict(base(g), fd_event_id=g["fd_id"]) for g in matched], on_conflict="espn_event_id")
+    sb.upsert("games", [base(g) for g in unmatched], on_conflict="espn_event_id")
+
+    for g, got in polled:
+        rows += _changed_only(sb, g["fd_id"], got)
     n = sb.insert("prop_snapshots", rows)
-    sb.log_run("collect", games_seen, n, 0, f"{within}min window; {games_seen} polled, {skipped} not due")
-    print(f"wrote {n} rows over {games_seen} games")
+    if polled:
+        ids = ",".join(g["espn_id"] for g, _ in polled)
+        sb.patch("games", {"espn_event_id": f"in.({ids})"}, {"last_polled_at": now.isoformat()})
+    sb.log_run("collect", len(polled), n, 0,
+               f"{sport.key}; {len(polled)} polled, {skipped} not due, "
+               f"{len(all_rows)} seen, {n} changed")
+    print(f"[{sport.key}] {len(polled)} polled, {skipped} not due; "
+          f"{len(all_rows)} lines seen, {n} changed and stored")
     return 0
 
 
-def grade(days_back: int, dry_run: bool) -> int:
-    day = (datetime.now(timezone.utc) - timedelta(days=days_back)).strftime("%Y%m%d")
-    finals = schedule.finals_for(day)
-    if not finals:
-        print(f"no finished games on {day}")
-        return 0
+def collect_kalshi(sports: list[Sport], sb: Supabase | None, force: bool = False) -> None:
+    if sb is not None and not force:
+        last = sb.select("runs", {"kind": "eq.kalshi", "select": "ran_at",
+                                  "order": "ran_at.desc", "limit": "1"})
+        if last:
+            t = datetime.fromisoformat(last[0]["ran_at"].replace("Z", "+00:00"))
+            if (_now() - t).total_seconds() / 60 < KALSHI_EVERY_MIN:
+                return
+    today = date.fromisoformat(schedule.eastern_date(_now().isoformat()))
+    for sport in sports:
+        horizon = today + timedelta(days=1 if sport.key == "NBA" else 7)
+        try:
+            q = kalshi.quotes(sport, today, horizon)
+        except Exception as e:  # Kalshi down never blocks FanDuel collection
+            print(f"[{sport.key}] kalshi failed: {e}")
+            continue
+        if sb is None:
+            print(f"[{sport.key}] kalshi dry run: {len(q)} two-sided quotes")
+            for r in q[:5]:
+                print("   ", r["player"], r["stat"], r["line"], r["yes_bid"], r["yes_ask"], r["game_date"])
+            continue
+        latest = {}
+        offset = 0
+        while True:
+            page = sb.select("kalshi_latest", {"select": "ticker,yes_bid,yes_ask",
+                                               "limit": "1000", "offset": str(offset)})
+            latest.update({r["ticker"]: (r["yes_bid"], r["yes_ask"]) for r in page})
+            if len(page) < 1000:
+                break
+            offset += 1000
+        changed = [r for r in q if latest.get(r["ticker"]) != (r["yes_bid"], r["yes_ask"])]
+        n = sb.insert("kalshi_snapshots", changed)
+        sb.upsert("kalshi_latest", [{"ticker": r["ticker"], "yes_bid": r["yes_bid"],
+                                     "yes_ask": r["yes_ask"], "fetched_at": r["fetched_at"]}
+                                    for r in changed], on_conflict="ticker")
+        print(f"[{sport.key}] kalshi: {len(q)} quotes, {n} changed and stored")
+    if sb is not None:
+        sb.log_run("kalshi", 0, 0, 0, "kalshi quotes")
 
+
+def collect(sports: list[Sport], within: int | None, dry_run: bool, kalshi_force: bool) -> int:
     sb = None if dry_run else Supabase()
-    total, unmatched_all = 0, set()
-    iso_day = f"{day[:4]}-{day[4:6]}-{day[6:]}"
+    rc = 0
+    for sport in sports:
+        try:
+            rc |= collect_sport(sport, sb, within)
+        except Exception as e:  # one sport failing never blocks the other
+            print(f"[{sport.key}] FAILED: {type(e).__name__}: {e}", file=sys.stderr)
+            rc = 1
+    collect_kalshi(sports, sb, force=kalshi_force or dry_run)
+    return rc
 
-    for g in finals:
-        fd_rows = _closing_lines(sb, g) if sb else []
-        if not fd_rows:
-            print(f"  {g['short_name']:12s} no stored lines")
+
+# ----------------------------------------------------------------- grade
+
+def _store_box(sb: Supabase | None, sport: Sport, g: dict) -> list[dict]:
+    box = boxscore.box_score(sport.key, sport.espn_path, g["espn_id"])
+    gd = schedule.eastern_date(g["tip_utc"])
+    rows = [dict(r, sport=sport.key, game_date=gd) for r in box if r.get("opponent")]
+    rows = _dedupe(rows, lambda r: r["player_key"])
+    if sb is not None and rows:
+        sb.upsert("box_scores", rows, on_conflict="sport,espn_event_id,player_key")
+    return rows
+
+
+def _closing_lines(sb: Supabase, sport: Sport, g: dict) -> list[dict]:
+    """Last stored pre-tip line per player-stat for this game (over side)."""
+    gm = sb.select("games", {"espn_event_id": f"eq.{g['espn_id']}",
+                             "select": "fd_event_id,short_name"})
+    if not gm or not gm[0].get("fd_event_id"):
+        return []
+    rows = sb.rpc("latest_snapshot", {"p_fd_event_id": gm[0]["fd_event_id"]}) or []
+    return [dict(r, sport=sport.key, game=gm[0]["short_name"], book="fanduel")
+            for r in rows if r["side"] == "over"]
+
+
+def grade(sports: list[Sport], days_back: int, dry_run: bool) -> int:
+    sb = None if dry_run else Supabase()
+    day = (_now() - timedelta(days=days_back)).strftime("%Y%m%d")
+    for sport in sports:
+        finals = schedule.finals_between(sport, day, day)
+        if not finals:
+            print(f"[{sport.key}] no finished games on {day}")
             continue
-        box = boxscore.box_score(g["espn_id"])
-        rows, unmatched = boxscore.grade(fd_rows, box)
-        unmatched_all |= set(unmatched)
-        for r in rows:
-            r["game_date"] = iso_day
-        if not dry_run and rows:
-            total += sb.upsert("graded", rows, on_conflict="game_date,player,stat")
-        print(f"  {g['short_name']:12s} {len(rows):4d} graded"
-              + (f", {len(unmatched)} unmatched" if unmatched else ""))
+        total, unmatched_all = 0, set()
+        for g in finals:
+            box = _store_box(sb, sport, g)
+            lines = _closing_lines(sb, sport, g) if sb else []
+            rows, unmatched = boxscore.grade(lines, box)
+            unmatched_all |= set(unmatched)
+            for r in rows:
+                r["game_date"] = schedule.eastern_date(g["tip_utc"])
+            if sb is not None and rows:
+                total += sb.upsert("graded", _dedupe(rows, lambda r: (r["player"], r["stat"])),
+                                   on_conflict="sport,game_date,player,stat")
+            print(f"  [{sport.key}] {g['short_name']:12s} {len(box):3d} box rows, {len(rows):4d} graded"
+                  + (f", {len(unmatched)} unmatched" if unmatched else ""))
+        if unmatched_all:
+            print(f"  [{sport.key}] unmatched (not dropped silently):", ", ".join(sorted(unmatched_all)))
+        if sb is not None:
+            ranked = sb.rpc("refresh_defense_vs_position", {"p_sport": sport.key})
+            sb.log_run("grade", len(finals), 0, total,
+                       f"{sport.key} {day}; unmatched={len(unmatched_all)}; dvp rows={ranked}")
+            print(f"[{sport.key}] graded {total} lines across {len(finals)} games; {ranked} ranking rows")
+    return sync_rosters(sports, sb)
 
-    if unmatched_all:
-        print("unmatched players (not dropped silently):", ", ".join(sorted(unmatched_all)))
-    if not dry_run:
-        sb.log_run("grade", len(finals), 0, total,
-                   f"{day}; unmatched={len(unmatched_all)}")
-    print(f"graded {total} lines across {len(finals)} games")
+
+# --------------------------------------------------------------- rosters
+
+def sync_rosters(sports: list[Sport], sb: Supabase | None) -> int:
+    for sport in sports:
+        tms, pls = rosters.fetch(sport)
+        pls = _dedupe(pls, lambda r: r["espn_id"])
+        print(f"[{sport.key}] rosters: {len(tms)} teams, {len(pls)} players")
+        if sb is not None:
+            sb.upsert("teams", tms, on_conflict="sport,abbr")
+            sb.upsert("players", pls, on_conflict="sport,espn_id")
     return 0
 
 
-def _closing_lines(sb: Supabase, game: dict) -> list[dict]:
-    """Last stored snapshot before tip, per player-stat, over side only."""
-    import json as _json
-    import urllib.request
+# -------------------------------------------------------------- backfill
 
-    q = (f"{sb.url}/rest/v1/prop_snapshots?select=*&side=eq.over"
-         f"&order=fetched_at.desc&limit=4000")
-    req = urllib.request.Request(q, headers={
-        "apikey": sb.key, "Authorization": f"Bearer {sb.key}"})
-    with urllib.request.urlopen(req, timeout=40) as f:
-        rows = _json.load(f)
+def backfill(sport: Sport, since: str, until: str | None, dry_run: bool) -> int:
+    """Store box scores for every final since `since`, then rank defenses."""
+    sb = None if dry_run else Supabase()
+    start = date.fromisoformat(since)
+    end = date.fromisoformat(until) if until else (_now() - timedelta(days=1)).date()
+    n_games = n_rows = 0
+    d = start
+    while d <= end:
+        chunk_end = min(d + timedelta(days=6), end)
+        finals = schedule.finals_between(sport, d.strftime("%Y%m%d"), chunk_end.strftime("%Y%m%d"))
+        for g in finals:
+            try:
+                rows = _store_box(sb, sport, g)
+            except Exception as e:
+                print(f"  ! {g['short_name']} {g['espn_id']}: {e}")
+                continue
+            n_games += 1
+            n_rows += len(rows)
+            if dry_run and n_games <= 2:
+                for r in rows[:4]:
+                    print("    ", r["team"], "vs", r["opponent"], r["player"], r["position"], r["stats"])
+        print(f"[{sport.key}] {d}..{chunk_end}: {len(finals)} finals")
+        d = chunk_end + timedelta(days=1)
+    print(f"[{sport.key}] backfill: {n_games} games, {n_rows} player rows")
+    if sb is not None:
+        ranked = sb.rpc("refresh_defense_vs_position", {"p_sport": sport.key})
+        sb.log_run("backfill", n_games, 0, 0, f"{sport.key} since {since}; dvp rows={ranked}")
+        print(f"[{sport.key}] {ranked} ranking rows")
+    return 0
 
-    want = {game["away"], game["home"]}
-    seen, out = set(), []
-    for r in rows:                      # already newest-first
-        name = (r.get("game") or "").lower()
-        if not any(t and t.lower()[:3] in name for t in want):
-            continue
-        k = (r["player"], r["stat"])
-        if k in seen:
-            continue
-        seen.add(k)
-        out.append(r)
-    return out
 
-
-def main() -> int:
+def main(argv=None) -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("mode", choices=["collect", "grade"])
-    p.add_argument("--within", type=int, default=600,
-                   help="collect games tipping within this many minutes")
+    p.add_argument("mode", choices=["collect", "grade", "rosters", "backfill"])
+    p.add_argument("--sport", default="all")
+    p.add_argument("--within", type=int, default=None,
+                   help="override each sport's look-ahead window (minutes)")
     p.add_argument("--days-back", type=int, default=1)
+    p.add_argument("--since")
+    p.add_argument("--until")
+    p.add_argument("--kalshi-now", action="store_true", help="ignore the hourly Kalshi gate")
     p.add_argument("--dry-run", action="store_true")
-    a = p.parse_args()
-    return collect(a.within, a.dry_run) if a.mode == "collect" else grade(a.days_back, a.dry_run)
+    a = p.parse_args(argv)
+    sports = pick(a.sport)
+    if a.mode == "collect":
+        return collect(sports, a.within, a.dry_run, a.kalshi_now)
+    if a.mode == "grade":
+        return grade(sports, a.days_back, a.dry_run)
+    if a.mode == "rosters":
+        return sync_rosters(sports, None if a.dry_run else Supabase())
+    if not a.since:
+        p.error("backfill needs --since YYYY-MM-DD")
+    rc = 0
+    for s in sports:
+        rc |= backfill(s, a.since, a.until, a.dry_run)
+    return rc
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

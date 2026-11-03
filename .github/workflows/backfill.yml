@@ -1,0 +1,40 @@
+name: backfill
+
+# Manual: store box scores for every final since a date, then rank defenses
+# and sync rosters. Used once per season to seed matchup grades.
+on:
+  workflow_dispatch:
+    inputs:
+      sport:
+        description: 'NBA or NFL'
+        required: true
+      since:
+        description: 'First date, YYYY-MM-DD'
+        required: true
+      dry_run:
+        description: 'Parse and report, write nothing'
+        type: boolean
+        default: false
+
+concurrency:
+  group: backfill-${{ github.event.inputs.sport }}
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Backfill
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          SPORT: ${{ github.event.inputs.sport }}
+          SINCE: ${{ github.event.inputs.since }}
+          DRY: ${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}
+        run: |
+          python -m collector.run rosters --sport "$SPORT" $DRY
+          python -m collector.run backfill --sport "$SPORT" --since "$SINCE" $DRY

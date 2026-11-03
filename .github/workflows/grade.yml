@@ -1,15 +1,21 @@
 name: grade
 
-# Settles yesterday's stored lines against ESPN box scores. Runs late enough
-# that every West Coast game from the previous day is final.
-
-# Dispatched daily at 15:30 UTC by Vercel Cron (/api/cron/grade).
+# Dispatched daily at 15:30 UTC by Vercel Cron (/api/cron/grade). For each
+# sport: store every player's box score from yesterday's finals, settle our
+# stored lines, re-rank defense vs position, then refresh rosters.
 on:
   workflow_dispatch:
     inputs:
+      sport:
+        description: 'all, NBA or NFL'
+        default: 'all'
       days_back:
         description: 'Grade the slate this many days ago'
         default: '1'
+      dry_run:
+        description: 'Parse and report, write nothing'
+        type: boolean
+        default: false
 
 concurrency:
   group: grade
@@ -27,4 +33,8 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
-        run: python -m collector.run grade --days-back "${{ github.event.inputs.days_back || 1 }}"
+          SPORT: ${{ github.event.inputs.sport || 'all' }}
+          DAYS_BACK: ${{ github.event.inputs.days_back || '1' }}
+        run: |
+          python -m collector.run grade --sport "$SPORT" --days-back "$DAYS_BACK" \
+            ${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}

@@ -1,9 +1,9 @@
 """Supabase (Postgres) storage.
 
-Append-only on prop_snapshots by design: once a game tips its pre-game market is
-gone for good, so every poll is a new row rather than an update. The difference
-between an early row and a late row for the same line IS the line movement, and
-it cannot be reconstructed after the fact.
+Append-only on prop_snapshots: once a game tips its pre-game market is gone for
+good, so history is never updated in place. Since 2026-11-03 a market is only
+appended when its line or price changed since the last stored row (both sides
+together, so the over/under pair stays aligned for de-vigging).
 
 Credentials come from the environment, never the code:
   SUPABASE_URL       https://<project>.supabase.co
@@ -140,21 +140,40 @@ class Supabase:
                                on_conflict=on_conflict)
         return total
 
-    def last_fetch(self, fd_event_id: str) -> datetime | None:
-        """When this FanDuel event was last polled, or None if never."""
-        q = urllib.parse.urlencode({
-            "fd_event_id": f"eq.{fd_event_id}", "select": "fetched_at",
-            "order": "fetched_at.desc", "limit": "1",
-        })
-        req = urllib.request.Request(
-            f"{self.url}/rest/v1/prop_snapshots?{q}",
-            headers={"apikey": self.key, "Authorization": f"Bearer {self.key}"},
-        )
-        with urllib.request.urlopen(req, timeout=20) as f:
-            rows = json.load(f)
-        if not rows:
-            return None
-        return datetime.fromisoformat(rows[0]["fetched_at"].replace("Z", "+00:00"))
+    def _get_json(self, url: str, body: dict | None = None, method: str = "GET"):
+        headers = {"apikey": self.key, "Authorization": f"Bearer {self.key}"}
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=40) as f:
+                raw = f.read()
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(
+                f"{method} {url.split('/rest/v1/')[-1][:80]} failed {e.code}: "
+                f"{e.read()[:300].decode('utf8', 'replace')}"
+            ) from None
+        return json.loads(raw) if raw else None
+
+    def select(self, table: str, params: dict) -> list[dict]:
+        """GET /rest/v1/<table>?<params>, e.g. {"sport": "eq.NBA", "select": "id"}."""
+        return self._get_json(f"{self.url}/rest/v1/{table}?{urllib.parse.urlencode(params)}") or []
+
+    def rpc(self, fn: str, args: dict | None = None):
+        return self._get_json(f"{self.url}/rest/v1/rpc/{fn}", args or {}, method="POST")
+
+    def patch(self, table: str, filters: dict, body: dict) -> None:
+        url = f"{self.url}/rest/v1/{table}?{urllib.parse.urlencode(filters)}"
+        self._get_json(url, body, method="PATCH")
+
+    def last_polled(self, espn_event_id: str) -> datetime | None:
+        """When the collector last looked at this game, or None if never."""
+        rows = self.select("games", {"espn_event_id": f"eq.{espn_event_id}",
+                                     "select": "last_polled_at"})
+        v = rows[0].get("last_polled_at") if rows else None
+        return datetime.fromisoformat(v.replace("Z", "+00:00")) if v else None
 
     def log_run(self, kind: str, games: int, prop_rows: int,
                 graded_rows: int, notes: str = "") -> None:
