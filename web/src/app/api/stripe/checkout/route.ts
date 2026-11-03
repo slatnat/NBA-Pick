@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
           : {}),
       },
       allow_promotion_codes: true,
-      success_url: `${origin}/account?checkout=success`,
+      success_url: `${origin}/account?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/account?checkout=cancel`,
     });
 

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getMembership } from "@/lib/membership";
 import { isStripeTestMode } from "@/lib/env.server";
+import { syncFromCheckoutSession } from "@/lib/billing.server";
+import { createClient } from "@/lib/supabase/server";
 import { Wordmark } from "@/components/logo";
 import { ProTag } from "@/components/dashboard/primitives";
 
@@ -12,9 +14,26 @@ export const dynamic = "force-dynamic";
 const dateFmt = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
+
+  // Back from Stripe Checkout: confirm with Stripe directly and upgrade now,
+  // instead of waiting for the webhook. Runs before getMembership() so the
+  // page renders the new plan.
+  let synced = false;
+  if (sp.checkout === "success" && sp.session_id) {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      try {
+        synced = await syncFromCheckoutSession(sp.session_id, user.id);
+      } catch (e) {
+        console.error("checkout return sync failed", e); // webhook will still catch up
+      }
+    }
+  }
+
   const m = await getMembership();
   if (!m) redirect("/login?next=/account");
-  const sp = await searchParams;
   const testMode = isStripeTestMode();
   const until = m.periodEnd ? dateFmt.format(new Date(m.periodEnd)) : null;
 
@@ -38,7 +57,14 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         )}
         {sp.checkout === "success" && (
           <p role="status" className="rounded-lg border border-volt-900 bg-volt-950 px-4 py-3 text-sm text-fg">
-            You&apos;re in. If your plan below still says Free, give it a few seconds and refresh: Stripe is confirming.
+            {synced || m.pro ? (
+              <>
+                <strong>You&apos;re Pro.</strong> Everything on the dashboard is unlocked.{" "}
+                <Link href="/dashboard" className="font-bold text-volt-500 hover:text-volt-300">Open the dashboard</Link>
+              </>
+            ) : (
+              "You're in. Stripe is still confirming your payment; refresh in a few seconds."
+            )}
           </p>
         )}
         {(sp.checkout === "error" || sp.portal === "error") && (
