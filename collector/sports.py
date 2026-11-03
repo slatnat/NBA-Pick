@@ -47,7 +47,7 @@ NBA = Sport(
     },
     rows_floor=40,                 # real games yield 160-190
     window_min=600,
-    cadence=((180, 60), (60, 30), (0, 15)),
+    cadence=((180, 30), (0, 15)),  # change-only storage makes frequent polls cheap
     kalshi_series={
         "KXNBAPTS": "pts", "KXNBAREB": "reb", "KXNBAAST": "ast", "KXNBA3PT": "threes",
         "KXNBAPRA": "pra", "KXNBAPA": "pa", "KXNBARA": "ra",
@@ -77,7 +77,7 @@ NFL = Sport(
     },
     rows_floor=8,                  # next week's games can carry only a few players early on
     window_min=7 * 24 * 60,        # NFL lines are up days before kickoff
-    cadence=((24 * 60, 360), (180, 60), (60, 30), (0, 15)),
+    cadence=((24 * 60, 60), (180, 30), (0, 15)),
     kalshi_series={
         "KXNFLPASSYDS": "pass_yds", "KXNFLPASSTDS": "pass_tds",
         "KXNFLRECYDS": "rec_yds", "KXNFLREC": "rec",

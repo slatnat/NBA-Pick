@@ -6,8 +6,8 @@ name: collect
 #
 # Each run asks ESPN what tips inside each sport's window (NBA 10 hours, NFL 7
 # days) and polls a game only when it is due (collector/sports.py cadence):
-# NBA hourly -> every 15 min in the last hour; NFL every 6 hours until the day
-# before, then the same ramp. A market is stored only when it moved. Kalshi
+# NBA every 30 min, every 15 in the last 3 hours; NFL hourly until the last
+# day, every 30 min, then every 15 in the last 3 hours. A market is stored only when it moved. Kalshi
 # quotes are read at most hourly.
 on:
   workflow_dispatch:
