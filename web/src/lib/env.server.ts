@@ -50,6 +50,19 @@ export function assertStripeModeMatchesEnvironment(): void {
   if (vercelEnv && vercelEnv !== "production" && !isStripeTestMode()) {
     throw new Error(`A ${vercelEnv} deployment is using a Stripe LIVE key.`);
   }
+  // Launch lock: even production refuses a live key until the owner turns on
+  // live billing on purpose (STRIPE_LIVE_ENABLED=true in Vercel), so a key
+  // pasted into the wrong box can never charge real cards during testing.
+  if (!isStripeTestMode() && process.env.STRIPE_LIVE_ENABLED !== "true") {
+    throw new Error(
+      "STRIPE_SECRET_KEY is a LIVE key but live billing is not enabled. Use the sk_test_/rk_test_ key, " +
+        "or set STRIPE_LIVE_ENABLED=true at launch.",
+    );
+  }
+  const key = process.env.STRIPE_SECRET_KEY ?? "";
+  if (key.startsWith("pk_")) {
+    throw new Error("STRIPE_SECRET_KEY holds a publishable key (pk_...). It needs the secret key (sk_... or rk_...).");
+  }
 }
 
 export function isStripeTestMode(): boolean {
