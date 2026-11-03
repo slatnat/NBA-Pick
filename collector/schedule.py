@@ -28,12 +28,13 @@ def scoreboard_url(sport: Sport) -> str:
     return f"https://site.api.espn.com/apis/site/v2/sports/{sport.espn_path}/scoreboard"
 
 
-def games_for(sport: Sport, dates: str | None = None, include_post: bool = True) -> list[dict]:
-    """Every game on a date or range. `dates` is YYYYMMDD or YYYYMMDD-YYYYMMDD.
+def games_for(sport: Sport, day: str | None = None, include_post: bool = True) -> list[dict]:
+    """Every game on one date (YYYYMMDD, ESPN files games by US Eastern date).
 
+    ESPN answers 400 to date ranges, so callers loop over days (_days()).
     Preseason is skipped: those games would pollute the matchup rankings.
     """
-    url = scoreboard_url(sport) + (f"?dates={dates}&limit=400" if dates else "")
+    url = scoreboard_url(sport) + (f"?dates={day}" if day else "")
     out = []
     for e in _get(url).get("events", []):
         season_type = ((e.get("season") or {}).get("type"))
@@ -63,11 +64,8 @@ def tipping_within(sport: Sport, minutes: int | None = None,
     now = now or datetime.now(timezone.utc)
     minutes = minutes or sport.window_min
     horizon = now + timedelta(minutes=minutes)
-    start = (now - timedelta(days=1)).strftime("%Y%m%d")
-    end = (horizon + timedelta(days=1)).strftime("%Y%m%d")
-
     due, seen = [], set()
-    for g in games_for(sport, f"{start}-{end}"):
+    for g in (g for d in _days(now - timedelta(days=1), horizon) for g in games_for(sport, d)):
         if g["espn_id"] in seen or g["status"] != "STATUS_SCHEDULED":
             continue
         seen.add(g["espn_id"])
@@ -78,10 +76,25 @@ def tipping_within(sport: Sport, minutes: int | None = None,
     return sorted(due, key=lambda g: g["minutes_to_tip"])
 
 
+def _days(first: datetime, last: datetime) -> list[str]:
+    out, d = [], first.date()
+    while d <= last.date():
+        out.append(d.strftime("%Y%m%d"))
+        d += timedelta(days=1)
+    return out
+
+
 def finals_between(sport: Sport, start: str, end: str) -> list[dict]:
     """Finished regular/post-season games, YYYYMMDD inclusive."""
-    rng = start if start == end else f"{start}-{end}"
-    return [g for g in games_for(sport, rng) if g["status"] == "STATUS_FINAL"]
+    first = datetime.strptime(start, "%Y%m%d")
+    last = datetime.strptime(end, "%Y%m%d")
+    seen, out = set(), []
+    for d in _days(first, last):
+        for g in games_for(sport, d):
+            if g["status"] == "STATUS_FINAL" and g["espn_id"] not in seen:
+                seen.add(g["espn_id"])
+                out.append(g)
+    return out
 
 
 def eastern_date(tip_utc: str) -> str:
