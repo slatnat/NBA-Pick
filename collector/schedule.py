@@ -84,6 +84,32 @@ def tipping_within(minutes: int = 75, now: datetime | None = None) -> list[dict]
     return sorted(due, key=lambda g: g["minutes_to_tip"])
 
 
+# How often each game is polled, by how far it is from tip. The cron fires
+# every 15 minutes; a game is only re-polled once its cadence has elapsed, so
+# lines are captured hourly in the morning and every 15 minutes in the last
+# hour, when books move the most.
+CADENCE = [  # (tip is more than N minutes away, poll every M minutes)
+    (180, 60),
+    (60, 30),
+    (0, 15),
+]
+SLACK_MIN = 3  # cron jitter: a 15-minute cadence polled 13 minutes later still counts
+
+
+def cadence_for(minutes_to_tip: float) -> int:
+    for more_than, every in CADENCE:
+        if minutes_to_tip > more_than:
+            return every
+    return CADENCE[-1][1]
+
+
+def is_due(minutes_to_tip: float, minutes_since_last: float | None) -> bool:
+    """True when this game should be polled on this run."""
+    if minutes_since_last is None:
+        return True  # never seen: always grab the opening line
+    return minutes_since_last >= cadence_for(minutes_to_tip) - SLACK_MIN
+
+
 def finals_for(date_utc: str) -> list[dict]:
     """Finished games on a date, for grading."""
     return [g for g in games_for(date_utc) if g["status"] == "STATUS_FINAL"]

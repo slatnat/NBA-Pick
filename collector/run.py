@@ -31,19 +31,33 @@ def collect(within: int, dry_run: bool) -> int:
         print(f"  {g['short_name']:12s} T-{g['minutes_to_tip']:.0f}m")
 
     fd = fanduel.slate()
-    rows, games_seen = [], 0
+    sb = None if dry_run else Supabase()
+    now = datetime.now(timezone.utc)
+    rows, games_seen, skipped = [], 0, 0
     for g in due:
         fd_id = _match_fd_event(g, fd)
         if fd_id is None:
             print(f"  ! no FanDuel event matched {g['short_name']}")
             continue
         g["fd_id"] = fd_id
+        if sb is not None:
+            last = sb.last_fetch(fd_id)
+            since = None if last is None else (now - last).total_seconds() / 60
+            if not schedule.is_due(g["minutes_to_tip"], since):
+                skipped += 1
+                print(f"  {g['short_name']:12s} not due (polled {since:.0f}m ago, "
+                      f"every {schedule.cadence_for(g['minutes_to_tip'])}m at T-{g['minutes_to_tip']:.0f}m)")
+                continue
         got = fanduel.props_for_event(fd_id)
         for r in got:
             r["minutes_to_tip"] = g["minutes_to_tip"]
         rows += got
         games_seen += 1
         print(f"  {g['short_name']:12s} {len(got):4d} rows")
+
+    if games_seen == 0:
+        print(f"nothing due this run ({skipped} game(s) polled recently)")
+        return 0
 
     try:
         fanduel.check_volume(rows, games_seen)
@@ -55,14 +69,13 @@ def collect(within: int, dry_run: bool) -> int:
         print(f"dry run: would write {len(rows)} rows over {games_seen} games")
         return 0
 
-    sb = Supabase()
     sb.upsert("games", on_conflict="espn_event_id", rows=[{
         "espn_event_id": g["espn_id"], "fd_event_id": g.get("fd_id"),
         "tip_utc": g["tip_utc"],
         "short_name": g["short_name"], "home_team": g["home"], "away_team": g["away"],
-    } for g in due])
+    } for g in due if g.get("fd_id")])
     n = sb.insert("prop_snapshots", rows)
-    sb.log_run("collect", games_seen, n, 0, f"{within}min window")
+    sb.log_run("collect", games_seen, n, 0, f"{within}min window; {games_seen} polled, {skipped} not due")
     print(f"wrote {n} rows over {games_seen} games")
     return 0
 
@@ -131,7 +144,7 @@ def _closing_lines(sb: Supabase, game: dict) -> list[dict]:
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("mode", choices=["collect", "grade"])
-    p.add_argument("--within", type=int, default=75,
+    p.add_argument("--within", type=int, default=600,
                    help="collect games tipping within this many minutes")
     p.add_argument("--days-back", type=int, default=1)
     p.add_argument("--dry-run", action="store_true")

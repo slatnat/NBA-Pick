@@ -17,6 +17,7 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime
 
 SCHEMA_SQL = """
 -- run once in the Supabase SQL editor
@@ -138,6 +139,22 @@ class Supabase:
             total += self._req(table, rows[i : i + batch], upsert=True,
                                on_conflict=on_conflict)
         return total
+
+    def last_fetch(self, fd_event_id: str) -> datetime | None:
+        """When this FanDuel event was last polled, or None if never."""
+        q = urllib.parse.urlencode({
+            "fd_event_id": f"eq.{fd_event_id}", "select": "fetched_at",
+            "order": "fetched_at.desc", "limit": "1",
+        })
+        req = urllib.request.Request(
+            f"{self.url}/rest/v1/prop_snapshots?{q}",
+            headers={"apikey": self.key, "Authorization": f"Bearer {self.key}"},
+        )
+        with urllib.request.urlopen(req, timeout=20) as f:
+            rows = json.load(f)
+        if not rows:
+            return None
+        return datetime.fromisoformat(rows[0]["fetched_at"].replace("Z", "+00:00"))
 
     def log_run(self, kind: str, games: int, prop_rows: int,
                 graded_rows: int, notes: str = "") -> None:
