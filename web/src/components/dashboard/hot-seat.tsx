@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { STAT_LABEL, fmt, type LedgerRow } from "@/lib/ledger";
-import { EdgeBadge, MovePill, ProTag, TeamBadge } from "./primitives";
+import { EdgeBadge, MovePill, PlayerAvatar, ProTag, TeamBadge } from "./primitives";
 
 /**
  * Pinned banner at the top of the board.
@@ -56,7 +56,7 @@ export function HotSeat({
               {movers.map((r) => (
                 <li key={`${r.fd_event_id}-${r.player}-${r.stat}`} className="lift flex w-56 flex-none flex-col gap-2.5 rounded-[14px] border border-ink-700 bg-ink-950 p-3.5">
                   <div className="flex items-center gap-2.5">
-                    <TeamBadge team={r.player_team ?? r.home_team ?? r.sport} size="sm" />
+                    <PlayerAvatar name={r.player} team={r.player_team ?? r.home_team} color={r.team_color} jersey={r.jersey} size="sm" />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold">{r.player}</p>
                       <p className="text-xs text-fg-3">{STAT_LABEL[r.stat]}</p>

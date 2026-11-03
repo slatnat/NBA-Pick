@@ -113,25 +113,51 @@ function initials(name: string): string {
 }
 
 /**
- * Player avatar: initials on the team's color, team abbreviation underneath.
- * No photos: player headshots belong to ESPN / the leagues, and using them on
- * a paid product needs a license.
+ * Player avatar: a plain jersey in the team's colors with his number, team
+ * underneath. No photos or logos: headshots and team marks belong to ESPN and
+ * the leagues and need a license for a paid product.
  */
-export function PlayerAvatar({ name, team, color }: { name: string; team: string | null; color: string | null }) {
-  const hex = color && /^[0-9a-f]{6}$/i.test(color) ? color : null;
-  const dark = hex ? luminance(hex) > 0.45 : false;
+export function PlayerAvatar({
+  name,
+  team,
+  color,
+  jersey,
+  size = "md",
+}: {
+  name: string;
+  team: string | null;
+  color: string | null;
+  jersey?: string | null;
+  size?: "sm" | "md";
+}) {
+  const hex = color && /^[0-9a-f]{6}$/i.test(color) ? `#${color}` : "#2f3946";
+  const ink = color && /^[0-9a-f]{6}$/i.test(color) && luminance(color) > 0.45 ? "#0b0e13" : "#ffffff";
+  const label = jersey ?? initials(name);
+  const w = size === "sm" ? 40 : 52;
   return (
-    <span aria-hidden="true" className="flex w-14 flex-none flex-col items-center gap-1">
-      <span
-        translate="no"
-        className={`flex size-12 items-center justify-center rounded-full font-display text-lg font-extrabold tracking-wide ring-2 ring-ink-700 ${
-          hex ? (dark ? "text-ink-950" : "text-white") : "bg-ink-800 text-fg-2"
-        }`}
-        style={hex ? { background: `linear-gradient(145deg, #${hex}, #${hex}cc)` } : undefined}
-      >
-        {initials(name) || "?"}
-      </span>
-      <span translate="no" className="font-mono text-[11px] font-bold text-fg-3">{team ?? "—"}</span>
+    <span aria-hidden="true" className={`flex flex-none flex-col items-center gap-1 ${size === "sm" ? "w-10" : "w-14"}`}>
+      <svg width={w} height={w} viewBox="0 0 52 52" role="presentation">
+        {/* simple tee/jersey silhouette */}
+        <path
+          d="M17 4 L8 8 L2 18 L9 23 L12 19 L12 48 L40 48 L40 19 L43 23 L50 18 L44 8 L35 4 C33 9 29.5 11 26 11 C22.5 11 19 9 17 4 Z"
+          fill={hex}
+          stroke="rgb(255 255 255 / 0.18)"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+        <text
+          x="26"
+          y="36"
+          textAnchor="middle"
+          fontFamily="var(--font-barlow), sans-serif"
+          fontWeight="800"
+          fontSize={label.length > 2 ? 14 : 19}
+          fill={ink}
+        >
+          {label}
+        </text>
+      </svg>
+      <span translate="no" className="font-mono text-[11px] font-bold leading-none text-fg-3">{team ?? "—"}</span>
     </span>
   );
 }

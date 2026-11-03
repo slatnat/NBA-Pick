@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/logo";
+import { PlayerAvatar } from "@/components/dashboard/primitives";
 import { STAT_LABEL, fmt, type Stat } from "@/lib/ledger";
 import type { Board, BoardMover, SportBoard } from "@/lib/supabase/public";
 
@@ -126,17 +127,9 @@ function Movers({ sport, b, now }: { sport: "NBA" | "NFL"; b: SportBoard; now: s
 
 function MoverRow({ m }: { m: BoardMover }) {
   const up = m.move > 0;
-  const hex = m.color && /^[0-9a-f]{6}$/i.test(m.color) ? m.color : null;
   return (
     <li className="flex items-center gap-3.5 rounded-xl border border-ink-700 bg-ink-800 px-3.5 py-3">
-      <span
-        translate="no"
-        aria-hidden="true"
-        className={`flex size-10 flex-none items-center justify-center rounded-full font-display text-[13px] font-extrabold ${hex ? "text-white" : "border border-ink-600 bg-ink-950 text-fg-2"}`}
-        style={hex ? { background: `#${hex}` } : undefined}
-      >
-        {m.team ?? "—"}
-      </span>
+      <PlayerAvatar name={m.player} team={m.team} color={m.color} jersey={m.jersey} size="sm" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[15px] font-semibold">{m.player}</p>
         <p className="truncate text-[13px] text-fg-3">

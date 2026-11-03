@@ -21,6 +21,8 @@ export type LedgerRow = {
   pos: string | null;
   team_color: string | null;
   opponent: string | null;
+  /** Filled in by ledger.server (players table), not by get_ledger. */
+  jersey?: string | null;
   stat: Stat;
   line: number;
   over_price: number | null;
@@ -195,6 +197,11 @@ export function slateRange(sport: Sport, date: string): { from: string; to: stri
   return sport === "NFL" ? { from: date, to: addDays(date, 6) } : { from: date, to: date };
 }
 
+function teamParam(v: string | undefined): string {
+  const t = (v ?? "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+  return !t || t === "ALL" ? "all" : t;
+}
+
 export function parseParams(raw: RawParams): DashboardParams {
   const date = one(raw.date);
   const prop = one(raw.prop);
@@ -205,7 +212,9 @@ export function parseParams(raw: RawParams): DashboardParams {
     sport,
     mode: one(raw.mode) === "history" ? "history" : "today",
     date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : todaySlate(),
-    team: (one(raw.team) ?? "all").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4) || "all",
+    // "all" (or nothing) means no team filter. Upper-casing first turned the
+    // default into "ALL", which filtered every page down to zero rows.
+    team: teamParam(one(raw.team)),
     prop: SPORT_STATS[sport].includes(prop as Stat) ? (prop as Stat) : "all",
     lean: lean === "over" || lean === "under" ? lean : "all",
     q: (one(raw.q) ?? "").slice(0, 60),

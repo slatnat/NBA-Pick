@@ -51,7 +51,10 @@ begin
               -- one row per player (his biggest move), then the top 4
               select distinct on (l.player)
                      l.player, l.stat, coalesce(l.player_team, l.home_team) as team, l.team_color as color,
-                     l.opponent, l.line, l.open_line, l.line_move as move, l.tip_utc
+                     l.opponent, l.line, l.open_line, l.line_move as move, l.tip_utc,
+                     (select x.jersey from public.players x
+                       where x.sport = s and x.player_key = public.player_key(l.player) and x.jersey is not null
+                       order by (x.team = l.player_team) desc, x.updated_at desc limit 1) as jersey
               from l
               where l.line_move is not null and l.line_move <> 0 and l.stat <> 'anytime_td'
               order by l.player, abs(l.line_move) desc

@@ -43,6 +43,24 @@ function asRows(data: unknown): LedgerRow[] {
  * Filtering happens in the database, not the browser: a full slate is ~1,300
  * markets, so the URL's filters are applied by PostgREST and one page returns.
  */
+/** Attach jersey numbers (one query for the whole page). Best effort. */
+async function withJerseys(rows: LedgerRow[]): Promise<LedgerRow[]> {
+  if (!rows.length) return rows;
+  const supabase = await createClient();
+  const bySport = new Map<Sport, LedgerRow[]>();
+  for (const r of rows) bySport.set(r.sport, [...(bySport.get(r.sport) ?? []), r]);
+  const found = new Map<string, string>();
+  await Promise.all(
+    [...bySport].map(async ([sport, rs]) => {
+      const players = [...new Set(rs.map((r) => r.player))];
+      const teams = [...new Set(rs.map((r) => r.player_team).filter((t): t is string => !!t))];
+      const { data } = await supabase.rpc("player_jerseys", { p_sport: sport, p_players: players, p_teams: teams });
+      for (const j of (data ?? []) as { player: string; jersey: string }[]) found.set(`${sport}|${j.player}`, j.jersey);
+    }),
+  );
+  return rows.map((r) => ({ ...r, jersey: found.get(`${r.sport}|${r.player}`) ?? null }));
+}
+
 function args(sport: Sport, date: string) {
   const { from, to } = slateRange(sport, date);
   return { p_from: from, p_to: to, p_sport: sport };
@@ -64,7 +82,7 @@ export async function fetchLedger(p: DashboardParams, pro: boolean) {
     .range(0, p.limit - 1);
 
   if (error) throw new Error(`${source(pro)} failed: ${error.message}`);
-  return { rows: asRows(data), total: count ?? 0 };
+  return { rows: await withJerseys(asRows(data)), total: count ?? 0 };
 }
 
 /**
@@ -92,7 +110,7 @@ export async function fetchHotSeat(sport: Sport, date: string, pro: boolean) {
   }
 
   return {
-    movers: ranked.slice(0, pro ? 10 : FREE_MOVERS),
+    movers: await withJerseys(ranked.slice(0, pro ? 10 : FREE_MOVERS)),
     hiddenMovers: pro ? 0 : Math.max(0, ranked.length - FREE_MOVERS),
     plays: asRows(plays.data)
       .sort((a, b) => Math.abs(b.edge ?? 0) - Math.abs(a.edge ?? 0))

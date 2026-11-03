@@ -38,6 +38,7 @@ export type BoardMover = {
   stat: string;
   team: string | null;
   color: string | null;
+  jersey: string | null;
   opponent: string | null;
   line: number;
   open_line: number;
