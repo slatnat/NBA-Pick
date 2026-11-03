@@ -27,8 +27,11 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    // Reuse the member's Stripe customer so one person never has two.
+    // Reuse the member's Stripe customer so one person never has two -- but
+    // only if it exists under the current key. Switching between test and live
+    // keys leaves an ID from the other mode behind ("No such customer").
     let customerId = profile?.stripe_customer_id ?? null;
+    if (customerId && !(await customerUsable(customerId))) customerId = null;
     if (!customerId) {
       const customer = await stripe().customers.create({
         email: user.email ?? profile?.email ?? undefined,
@@ -63,5 +66,15 @@ export async function POST(request: NextRequest) {
   } catch (e) {
     console.error("checkout failed", e);
     return NextResponse.redirect(new URL("/account?checkout=error", origin), { status: 303 });
+  }
+}
+
+async function customerUsable(id: string): Promise<boolean> {
+  try {
+    const c = await stripe().customers.retrieve(id);
+    return !("deleted" in c && c.deleted);
+  } catch (e) {
+    if ((e as { code?: string }).code === "resource_missing") return false;
+    throw e;
   }
 }
