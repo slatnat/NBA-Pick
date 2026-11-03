@@ -13,7 +13,9 @@ type ServerKey =
   | "STRIPE_SECRET_KEY"
   | "STRIPE_WEBHOOK_SECRET"
   | "STRIPE_PRICE_MONTHLY"
-  | "STRIPE_PRICE_YEARLY";
+  | "STRIPE_PRICE_YEARLY"
+  | "CRON_SECRET"
+  | "GITHUB_DISPATCH_TOKEN";
 
 function requireServer(name: ServerKey): string {
   const v = process.env[name];
@@ -32,6 +34,8 @@ export const serverEnv = {
   stripeWebhookSecret: () => requireServer("STRIPE_WEBHOOK_SECRET"),
   stripePriceMonthly: () => requireServer("STRIPE_PRICE_MONTHLY"),
   stripePriceYearly: () => requireServer("STRIPE_PRICE_YEARLY"),
+  cronSecret: () => requireServer("CRON_SECRET"),
+  githubDispatchToken: () => requireServer("GITHUB_DISPATCH_TOKEN"),
 };
 
 /**
