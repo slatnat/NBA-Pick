@@ -112,6 +112,9 @@ function initials(name: string): string {
   return (first + last).toUpperCase();
 }
 
+const TANK = "M16 3 L21 3 C21.5 8.5 23.5 11.5 26 11.5 C28.5 11.5 30.5 8.5 31 3 L36 3 C36 9.5 38.5 13.5 43 15 L43 49 L9 49 L9 15 C13.5 13.5 16 9.5 16 3 Z";
+const TEE = "M17 4 L8 8 L2 18 L9 23 L12 19 L12 48 L40 48 L40 19 L43 23 L50 18 L44 8 L35 4 C33 9 29.5 11 26 11 C22.5 11 19 9 17 4 Z";
+
 /**
  * Player avatar: a plain jersey in the team's colors with his number, team
  * underneath. No photos or logos: headshots and team marks belong to ESPN and
@@ -122,12 +125,14 @@ export function PlayerAvatar({
   team,
   color,
   jersey,
+  sport = "NFL",
   size = "md",
 }: {
   name: string;
   team: string | null;
   color: string | null;
   jersey?: string | null;
+  sport?: "NBA" | "NFL";
   size?: "sm" | "md";
 }) {
   const hex = color && /^[0-9a-f]{6}$/i.test(color) ? `#${color}` : "#2f3946";
@@ -137,9 +142,9 @@ export function PlayerAvatar({
   return (
     <span aria-hidden="true" className={`flex flex-none flex-col items-center gap-1 ${size === "sm" ? "w-10" : "w-14"}`}>
       <svg width={w} height={w} viewBox="0 0 52 52" role="presentation">
-        {/* simple tee/jersey silhouette */}
+        {/* basketball tank for NBA, sleeved jersey for NFL */}
         <path
-          d="M17 4 L8 8 L2 18 L9 23 L12 19 L12 48 L40 48 L40 19 L43 23 L50 18 L44 8 L35 4 C33 9 29.5 11 26 11 C22.5 11 19 9 17 4 Z"
+          d={sport === "NBA" ? TANK : TEE}
           fill={hex}
           stroke="rgb(255 255 255 / 0.18)"
           strokeWidth="1.2"
@@ -147,7 +152,7 @@ export function PlayerAvatar({
         />
         <text
           x="26"
-          y="36"
+          y={sport === "NBA" ? 37 : 36}
           textAnchor="middle"
           fontFamily="var(--font-barlow), sans-serif"
           fontWeight="800"

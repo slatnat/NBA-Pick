@@ -119,17 +119,17 @@ function Movers({ sport, b, now }: { sport: "NBA" | "NFL"; b: SportBoard; now: s
         )}
       </div>
       <ul className="flex flex-col gap-3">
-        {b.movers.map((m) => <MoverRow key={`${m.player}-${m.stat}`} m={m} />)}
+        {b.movers.map((m) => <MoverRow key={`${m.player}-${m.stat}`} m={m} sport={sport} />)}
       </ul>
     </>
   );
 }
 
-function MoverRow({ m }: { m: BoardMover }) {
+function MoverRow({ m, sport }: { m: BoardMover; sport: "NBA" | "NFL" }) {
   const up = m.move > 0;
   return (
     <li className="flex items-center gap-3.5 rounded-xl border border-ink-700 bg-ink-800 px-3.5 py-3">
-      <PlayerAvatar name={m.player} team={m.team} color={m.color} jersey={m.jersey} size="sm" />
+      <PlayerAvatar name={m.player} team={m.team} color={m.color} jersey={m.jersey} sport={sport} size="sm" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[15px] font-semibold">{m.player}</p>
         <p className="truncate text-[13px] text-fg-3">
@@ -257,7 +257,7 @@ function SportTile({ sport, b, now }: { sport: "NBA" | "NFL"; b: SportBoard | nu
       {b && b.movers.length > 0 && (
         <ul className="flex flex-col gap-2.5">
           {!b.live && b.from && <li className="text-xs font-bold uppercase tracking-widest text-fg-3">Last slate · {fmt.slate(b.from)}</li>}
-          {b.movers.slice(0, 3).map((m) => <MoverRow key={`${m.player}-${m.stat}`} m={m} />)}
+          {b.movers.slice(0, 3).map((m) => <MoverRow key={`${m.player}-${m.stat}`} m={m} sport={sport} />)}
         </ul>
       )}
       {b?.live && b.movers.length === 0 && (

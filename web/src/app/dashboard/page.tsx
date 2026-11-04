@@ -21,15 +21,38 @@ export default async function DashboardPage({
   const m = await getMembership();
   if (!m) redirect("/login?next=/dashboard");
   const raw = await searchParams;
-  const p = parseParams(raw);
+  const p0 = parseParams(raw);
 
-  if (p.mode === "history") {
+  if (p0.mode === "history") {
     return (
       <main id="main" className="mx-auto max-w-[1320px] px-4 pb-16 pt-6 sm:px-6">
         {m.pro ? <HistoryTracker rows={await fetchHistory()} /> : <HistoryLocked trialUsed={m.trialUsed} />}
         <Disclaimer />
       </main>
     );
+  }
+
+  // Which slate this view shows. If today's board for this sport is empty
+  // (no games tonight, or nothing posted yet) and the user didn't pick a date,
+  // show the most recent slate instead -- with a notice -- so every filter,
+  // prop tab, lean and search works on real lines rather than an empty board.
+  let p = p0;
+  let notice: { last: string; next: string | null } | null = null;
+  if (!raw.date) {
+    const probe = await fetchLedger({ ...p, prop: "all", team: "all", lean: "all", q: "", limit: 1 }, m.pro);
+    if (probe.total === 0) {
+      // Opened without picking a sport on a night with no NBA lines: open the
+      // NFL week if it has lines.
+      if (!raw.sport) {
+        const nfl = await fetchLedger({ ...p, sport: "NFL", prop: "all", team: "all", lean: "all", q: "", limit: 1 }, m.pro);
+        if (nfl.total > 0) redirect("/dashboard?sport=NFL");
+      }
+      const n = await fetchSlateNeighbors(p.sport, p.date);
+      if (n.last) {
+        notice = { last: n.last, next: n.next };
+        p = { ...p, date: n.last };
+      }
+    }
   }
 
   const [{ rows, total }, hot, slateGames] = await Promise.all([
@@ -39,27 +62,10 @@ export default async function DashboardPage({
   ]);
   const waiting = slateGames.filter((g) => g.lines === 0 && new Date(g.tip_utc) > new Date());
 
-  // Opened without picking a sport, on a night with no NBA lines: if the NFL
-  // week has lines, open that instead of an empty board.
-  const filtered0 = p.prop !== "all" || p.team !== "all" || p.lean !== "all" || p.q !== "";
-  if (total === 0 && !raw.sport && !raw.date && !filtered0) {
-    const nfl = await fetchLedger({ ...p, sport: "NFL", limit: 1 }, m.pro);
-    if (nfl.total > 0) redirect("/dashboard?sport=NFL");
-  }
-
   const lastSeen = rows.reduce<string | null>((acc, r) => (!acc || r.last_seen > acc ? r.last_seen : acc), null);
   const filtered = p.prop !== "all" || p.team !== "all" || p.lean !== "all" || p.q !== "";
   const range = slateRange(p.sport, p.date);
   const slateLabel = range.from === range.to ? fmt.slate(range.from) : `${fmt.slate(range.from)} – ${fmt.slate(range.to)}`;
-
-  // Empty board (no games today, or lines not posted yet): show when the next
-  // slate is and the most recent slate's results, so the page is never blank.
-  let fallback: { next: string | null; last: string | null; rows: LedgerRow[] } | null = null;
-  if (total === 0 && !filtered) {
-    const n = await fetchSlateNeighbors(p.sport, p.date);
-    const lastRows = n.last ? (await fetchLedger({ ...p, date: n.last, limit: PAGE_SIZE }, m.pro)).rows : [];
-    fallback = { next: n.next, last: n.last, rows: lastRows };
-  }
   const more = new URLSearchParams();
   for (const [k, v] of Object.entries(raw)) if (typeof v === "string") more.set(k, v);
   more.set("limit", String(p.limit + PAGE_SIZE));
@@ -75,6 +81,14 @@ export default async function DashboardPage({
         slateLabel={`${p.sport} · ${slateLabel}`}
         updated={lastSeen ? fmt.tip(lastSeen) : null}
       />
+
+      {notice && (
+        <p role="status" className="mt-3.5 rounded-[14px] border border-ink-700 bg-ink-850 px-4 py-3 text-sm text-fg-2">
+          <strong className="text-fg">No {p.sport} lines today.</strong> Showing the last slate,{" "}
+          <strong className="text-fg">{fmt.slate(notice.last)}</strong>, with final lines and results.
+          {notice.next && <> Next slate: <strong className="text-fg">{fmt.slate(notice.next)}</strong>.</>}
+        </p>
+      )}
 
       {!m.pro && <UpgradeBanner trialUsed={m.trialUsed} />}
 
@@ -125,7 +139,7 @@ export default async function DashboardPage({
           </Link>
         </div>
       ) : (
-        <EmptySlate sport={p.sport} isToday={p.date === todaySlate()} fallback={fallback} pro={m.pro} showPrices={m.pro && p.prices} />
+        <EmptySlate sport={p.sport} isToday={p.date === todaySlate()} fallback={null} pro={m.pro} showPrices={m.pro && p.prices} />
       )}
 
       <Disclaimer />
