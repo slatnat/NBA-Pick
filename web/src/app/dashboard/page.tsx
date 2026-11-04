@@ -9,6 +9,8 @@ import { HistoryTracker } from "@/components/dashboard/history-tracker";
 import { HotSeat } from "@/components/dashboard/hot-seat";
 import { ProTag } from "@/components/dashboard/primitives";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { PlayerResults } from "@/components/players/player-results";
+import { searchPlayers } from "@/lib/players.server";
 import { PropCard } from "@/components/dashboard/prop-card";
 
 export const metadata: Metadata = { title: "Command Center" };
@@ -55,10 +57,11 @@ export default async function DashboardPage({
     }
   }
 
-  const [{ rows, total }, hot, slateGames] = await Promise.all([
+  const [{ rows, total }, hot, slateGames, playerHits] = await Promise.all([
     fetchLedger(p, m.pro),
     fetchHotSeat(p.sport, p.date, m.pro),
     fetchSlateGames(p.sport, p.date),
+    p.q.trim().length >= 2 ? searchPlayers(p.q, null, 12) : Promise.resolve(null),
   ]);
   const waiting = slateGames.filter((g) => g.lines === 0 && new Date(g.tip_utc) > new Date());
 
@@ -91,6 +94,8 @@ export default async function DashboardPage({
       )}
 
       {!m.pro && <UpgradeBanner trialUsed={m.trialUsed} />}
+
+      {playerHits && <PlayerResults q={p.q} hits={playerHits} />}
 
       <FilterBar teams={hot.teams} pro={m.pro} />
 
@@ -133,7 +138,7 @@ export default async function DashboardPage({
         </>
       ) : filtered ? (
         <div className="mt-3 rounded-[14px] border border-dashed border-ink-600 px-4 py-10 text-center text-fg-3">
-          No lines match these filters.{" "}
+          {p.q ? "No lines posted for that search on this board right now. Open a player above for his full numbers." : "No lines match these filters."}{" "}
           <Link href={p.sport === "NFL" ? "/dashboard?sport=NFL" : "/dashboard"} className="font-bold text-volt-500 hover:text-volt-300">
             Clear Filters
           </Link>

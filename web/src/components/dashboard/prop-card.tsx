@@ -27,7 +27,14 @@ export function PropCard({ row, showPrices, locked = false }: { row: LedgerRow; 
         <PlayerAvatar name={row.player} team={row.player_team} color={row.team_color} jersey={row.jersey} sport={row.sport} />
 
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-base font-bold">{row.player}</h3>
+          <h3 className="truncate text-base font-bold">
+            <Link
+              href={`/dashboard/player/${row.sport}/name?${new URLSearchParams({ n: row.player, ...(row.player_team ? { t: row.player_team } : {}) })}`}
+              className="hover:text-volt-500 hover:underline"
+            >
+              {row.player}
+            </Link>
+          </h3>
           <p className="truncate text-xs text-fg-3">
             {row.opponent ? (
               <>
