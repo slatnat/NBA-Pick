@@ -23,6 +23,9 @@ export type LedgerRow = {
   opponent: string | null;
   /** Filled in by ledger.server (players table), not by get_ledger. */
   jersey?: string | null;
+  /** Pro only, filled in by ledger.server for the grade explanation. */
+  grade_ctx?: { league_avg: number; min: number; max: number; def_games: number | null } | null;
+  form?: { games: number; season_avg: number; last5_avg: number | null } | null;
   stat: Stat;
   line: number;
   over_price: number | null;
@@ -147,7 +150,7 @@ export function kalshiMid(r: Pick<LedgerRow, "kalshi_bid" | "kalshi_ask">): numb
  */
 export const EDGE_HIGHLIGHT_PP = 3;
 
-export const PAGE_SIZE = 60;
+export const PAGE_SIZE = 150;
 
 // ---------------------------------------------------------------------------
 // URL state. Every filter lives in the query string, so a view can be shared,

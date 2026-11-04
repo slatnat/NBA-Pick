@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PAGE_SIZE, fmt, parseParams, slateRange, todaySlate, type LedgerRow } from "@/lib/ledger";
-import { fetchHistory, fetchHotSeat, fetchLedger, fetchSlateNeighbors } from "@/lib/ledger.server";
+import { fetchHistory, fetchHotSeat, fetchLedger, fetchSlateGames, fetchSlateNeighbors } from "@/lib/ledger.server";
 import { getMembership } from "@/lib/membership";
 import { FilterBar } from "@/components/dashboard/filter-bar";
 import { HistoryTracker } from "@/components/dashboard/history-tracker";
@@ -32,7 +32,12 @@ export default async function DashboardPage({
     );
   }
 
-  const [{ rows, total }, hot] = await Promise.all([fetchLedger(p, m.pro), fetchHotSeat(p.sport, p.date, m.pro)]);
+  const [{ rows, total }, hot, slateGames] = await Promise.all([
+    fetchLedger(p, m.pro),
+    fetchHotSeat(p.sport, p.date, m.pro),
+    fetchSlateGames(p.sport, p.date),
+  ]);
+  const waiting = slateGames.filter((g) => g.lines === 0 && new Date(g.tip_utc) > new Date());
 
   // Opened without picking a sport, on a night with no NBA lines: if the NFL
   // week has lines, open that instead of an empty board.
@@ -83,11 +88,23 @@ export default async function DashboardPage({
       {rows.length > 0 ? (
         <>
           <h2 className="sr-only">Prop lines</h2>
-          <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-3.5">
-            {rows.map((r) => (
-              <PropCard key={`${r.fd_event_id}-${r.player}-${r.stat}`} row={r} showPrices={m.pro && p.prices} locked={!m.pro} />
-            ))}
-          </div>
+          {groupByGame(rows).map((g) => (
+            <section key={g.key} aria-label={g.title} className="mt-6">
+              <h3 className="flex flex-wrap items-baseline gap-x-3 border-b border-ink-700/60 pb-2 font-display text-xl font-extrabold uppercase">
+                <span translate="no">{g.title}</span>
+                <span className="font-sans text-xs font-semibold normal-case text-fg-3">
+                  {p.sport === "NFL" ? fmt.kick(g.tip) : fmt.tip(g.tip)} · {g.rows.length} {g.rows.length === 1 ? "line" : "lines"}
+                  {g.rows.length < (slateGames.find((x) => x.short_name === g.title)?.lines ?? 0) ? " shown" : ""}
+                </span>
+              </h3>
+              <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-3.5">
+                {g.rows.map((r) => (
+                  <PropCard key={`${r.fd_event_id}-${r.player}-${r.stat}`} row={r} showPrices={m.pro && p.prices} locked={!m.pro} />
+                ))}
+              </div>
+            </section>
+          ))}
+          {waiting.length > 0 && !filtered && rows.length >= total && <Waiting games={waiting} sport={p.sport} />}
           {rows.length < total && (
             <div className="mt-6 flex justify-center">
               <Link
@@ -113,6 +130,42 @@ export default async function DashboardPage({
 
       <Disclaimer />
     </main>
+  );
+}
+
+function groupByGame(rows: LedgerRow[]) {
+  const out: { key: string; title: string; tip: string; rows: LedgerRow[] }[] = [];
+  for (const r of rows) {
+    const key = r.fd_event_id;
+    const last = out[out.length - 1];
+    if (last && last.key === key) last.rows.push(r);
+    else {
+      const prev = out.find((g) => g.key === key);
+      if (prev) prev.rows.push(r);
+      else out.push({ key, title: r.game ?? `${r.away_team ?? ""} @ ${r.home_team ?? ""}`, tip: r.tip_utc, rows: [r] });
+    }
+  }
+  return out;
+}
+
+function Waiting({ games, sport }: { games: { short_name: string; tip_utc: string }[]; sport: "NBA" | "NFL" }) {
+  return (
+    <section aria-labelledby="waiting" className="mt-8 rounded-[14px] border border-dashed border-ink-600 px-5 py-4">
+      <h3 id="waiting" className="text-sm font-bold text-fg">
+        {games.length} {games.length === 1 ? "game" : "games"} waiting on FanDuel
+      </h3>
+      <p className="mt-1 text-sm text-fg-3">
+        FanDuel hasn&apos;t posted player props for these yet. They appear here automatically, usually{" "}
+        {sport === "NFL" ? "by Wednesday or Thursday for Sunday games" : "the morning of the game"}.
+      </p>
+      <ul className="mt-2.5 flex flex-wrap gap-2">
+        {games.map((g) => (
+          <li key={g.short_name + g.tip_utc} className="rounded-md border border-ink-700 bg-ink-850 px-2.5 py-1 font-mono text-xs text-fg-2">
+            {g.short_name} · {sport === "NFL" ? fmt.kick(g.tip_utc) : fmt.tip(g.tip_utc)}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { slateRange, type DashboardParams, type LedgerRow, type Sport } from "@/lib/ledger";
+import { positionGroup, slateRange, type DashboardParams, type LedgerRow, type Sport } from "@/lib/ledger";
 
 /** How many Hot Seat moves a Free member sees before the Pro lock. */
 export const FREE_MOVERS = 3;
@@ -61,6 +61,56 @@ async function withJerseys(rows: LedgerRow[]): Promise<LedgerRow[]> {
   return rows.map((r) => ({ ...r, jersey: found.get(`${r.sport}|${r.player}`) ?? null }));
 }
 
+/**
+ * Pro: what the grade explanation needs. League average/range for each
+ * (position, stat) on the page, the opponent's sample size, and each player's
+ * season / last-5 average. Best effort: a failure just shortens the panel.
+ */
+async function withGradeContext(rows: LedgerRow[]): Promise<LedgerRow[]> {
+  const graded = rows.filter((r) => r.matchup_grade);
+  if (!graded.length) return rows;
+  const supabase = await createClient();
+  const sport = rows[0]!.sport;
+  const stats = [...new Set(graded.map((r) => r.stat))];
+  const [dvp, form] = await Promise.all([
+    supabase.from("defense_vs_position").select("defense,position,stat,allowed_pg,games").eq("sport", sport).in("stat", stats).limit(5000),
+    supabase.rpc("player_form", { p_sport: sport, p_players: [...new Set(graded.map((r) => r.player))], p_stats: stats }),
+  ]);
+  const agg = new Map<string, { sum: number; n: number; min: number; max: number }>();
+  const games = new Map<string, number>();
+  for (const d of (dvp.data ?? []) as { defense: string; position: string; stat: string; allowed_pg: number; games: number }[]) {
+    const k = `${d.position}|${d.stat}`;
+    const a = agg.get(k) ?? { sum: 0, n: 0, min: Infinity, max: -Infinity };
+    a.sum += d.allowed_pg;
+    a.n += 1;
+    a.min = Math.min(a.min, d.allowed_pg);
+    a.max = Math.max(a.max, d.allowed_pg);
+    agg.set(k, a);
+    games.set(`${d.defense}|${k}`, d.games);
+  }
+  const forms = new Map<string, { games: number; season_avg: number; last5_avg: number | null }>();
+  for (const f of (form.data ?? []) as { player: string; stat: string; games: number; season_avg: number; last5_avg: number | null }[]) {
+    forms.set(`${f.player}|${f.stat}`, { games: f.games, season_avg: f.season_avg, last5_avg: f.last5_avg });
+  }
+  return rows.map((r) => {
+    const g = positionGroup(r.sport, r.pos);
+    const a = g ? agg.get(`${g}|${r.stat}`) : undefined;
+    return {
+      ...r,
+      grade_ctx: a ? { league_avg: a.sum / a.n, min: a.min, max: a.max, def_games: games.get(`${r.opponent}|${g}|${r.stat}`) ?? null } : null,
+      form: forms.get(`${r.player}|${r.stat}`) ?? null,
+    };
+  });
+}
+
+/** Every game in the view, with how many props FanDuel has posted for it. */
+export async function fetchSlateGames(sport: Sport, date: string) {
+  const supabase = await createClient();
+  const { from, to } = slateRange(sport, date);
+  const { data } = await supabase.rpc("slate_games", { p_sport: sport, p_from: from, p_to: to });
+  return (data ?? []) as { espn_event_id: string; short_name: string; tip_utc: string; home_team: string; away_team: string; lines: number }[];
+}
+
 function args(sport: Sport, date: string) {
   const { from, to } = slateRange(sport, date);
   return { p_from: from, p_to: to, p_sport: sport };
@@ -78,11 +128,14 @@ export async function fetchLedger(p: DashboardParams, pro: boolean) {
 
   const { data, error, count } = await query
     .order("tip_utc", { ascending: true })
+    .order("game", { ascending: true })
     .order("player", { ascending: true })
     .range(0, p.limit - 1);
 
   if (error) throw new Error(`${source(pro)} failed: ${error.message}`);
-  return { rows: await withJerseys(asRows(data)), total: count ?? 0 };
+  let rows = await withJerseys(asRows(data));
+  if (pro) rows = await withGradeContext(rows);
+  return { rows, total: count ?? 0 };
 }
 
 /**

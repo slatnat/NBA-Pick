@@ -1,6 +1,7 @@
 import { EDGE_HIGHLIGHT_PP, STAT_LABEL, fmt, type LedgerRow } from "@/lib/ledger";
 import Link from "next/link";
-import { EdgeBadge, FairSplit, GradeBadge, GradeLocked, KalshiCompare, MovePill, PlayerAvatar, ProTag } from "./primitives";
+import { EdgeBadge, FairSplit, GradeLocked, KalshiCompare, MovePill, PlayerAvatar, ProTag } from "./primitives";
+import { GradeReason } from "./grade-reason";
 
 /**
  * One player prop.
@@ -18,7 +19,7 @@ export function PropCard({ row, showPrices, locked = false }: { row: LedgerRow; 
 
   return (
     <article
-      className={`lift flex animate-fade-up flex-col gap-3.5 rounded-card border bg-ink-850 p-4 ${
+      className={`lift relative flex animate-fade-up flex-col gap-3.5 rounded-card border bg-ink-850 p-4 has-[[aria-expanded=true]]:z-30 ${
         hot ? "border-volt-500 shadow-[0_0_0_4px_rgb(61_245_160/0.08)]" : "border-ink-700"
       }`}
     >
@@ -46,7 +47,7 @@ export function PropCard({ row, showPrices, locked = false }: { row: LedgerRow; 
           </span>
         </div>
 
-        {locked ? <GradeLocked /> : <GradeBadge row={row} />}
+        {locked ? <GradeLocked /> : <GradeReason row={row} />}
       </div>
 
       <div className="flex items-end justify-between gap-3">

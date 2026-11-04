@@ -30,7 +30,7 @@ export function CommandBar({ initials, accountLabel, pro }: { initials: string; 
 
         <div role="group" aria-label="Sport" className="inline-flex gap-1 rounded-[11px] border border-ink-600 bg-ink-850 p-1">
           {/* switching sport drops sport-specific filters (prop, team) */}
-          <SportSeg on={sport === "NBA"} onClick={() => set({ sport: null, prop: null, team: null, date: null })}>
+          <SportSeg on={sport === "NBA"} onClick={() => set({ sport: "NBA", prop: null, team: null, date: null })}>
             <span aria-hidden="true">🏀</span> NBA
           </SportSeg>
           <SportSeg on={sport === "NFL"} onClick={() => set({ sport: "NFL", prop: null, team: null, date: null })}>
