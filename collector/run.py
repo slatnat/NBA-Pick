@@ -42,13 +42,42 @@ def _dedupe(rows: list[dict], key) -> list[dict]:
 
 # --------------------------------------------------------------- collect
 
+# A FanDuel price that wiggles by a cent of decimal odds every few minutes is
+# noise that would fill the free database in weeks. Store a market (both sides
+# together) only when its line moved or a side's implied probability moved by
+# at least this much since the last stored row.
+PRICE_STEP = 0.01     # 1 percentage point
+KALSHI_STEP = 0.02    # 2 cents on the Kalshi mid
+KALSHI_TIGHT = 0.06   # the site shows Kalshi only inside this spread
+
+
+def _moved(old: tuple | None, new: tuple) -> bool:
+    if old is None:
+        return True
+    (ol, op), (nl, np_) = old, new
+    if ol != nl:
+        return True
+    if not op or not np_:
+        return op != np_
+    return abs(1 / op - 1 / np_) >= PRICE_STEP
+
+
 def _changed_only(sb: Supabase, fd_id: str, rows: list[dict]) -> list[dict]:
-    """Keep every side of a (player, stat) market whose line or price moved."""
+    """Keep every side of a (player, stat) market whose line or price really moved."""
     last = {(r["player"], r["stat"], r["side"]): (r["line"], r["price"])
             for r in (sb.rpc("latest_snapshot", {"p_fd_event_id": fd_id}) or [])}
     moved = {(r["player"], r["stat"]) for r in rows
-             if last.get((r["player"], r["stat"], r["side"])) != (r["line"], r["price"])}
+             if _moved(last.get((r["player"], r["stat"], r["side"])), (r["line"], r["price"]))}
     return [r for r in rows if (r["player"], r["stat"]) in moved]
+
+
+def _kalshi_moved(old: tuple | None, bid: float, ask: float) -> bool:
+    if old is None or old[0] is None or old[1] is None:
+        return True
+    ob, oa = old
+    if abs((ob + oa) / 2 - (bid + ask) / 2) >= KALSHI_STEP:
+        return True
+    return ((oa - ob) <= KALSHI_TIGHT) != ((ask - bid) <= KALSHI_TIGHT)  # crossed shown/hidden
 
 
 def collect_sport(sport: Sport, sb: Supabase | None, within: int | None) -> int:
@@ -143,7 +172,7 @@ def collect_kalshi(sports: list[Sport], sb: Supabase | None, force: bool = False
             if len(page) < 1000:
                 break
             offset += 1000
-        changed = [r for r in q if latest.get(r["ticker"]) != (r["yes_bid"], r["yes_ask"])]
+        changed = [r for r in q if _kalshi_moved(latest.get(r["ticker"]), r["yes_bid"], r["yes_ask"])]
         n = sb.insert("kalshi_snapshots", changed)
         sb.upsert("kalshi_latest", [{"ticker": r["ticker"], "yes_bid": r["yes_bid"],
                                      "yes_ask": r["yes_ask"], "fetched_at": r["fetched_at"]}
@@ -235,6 +264,11 @@ def grade(sports: list[Sport], days_back: int, dry_run: bool) -> int:
             sb.log_run("grade", len(finals), 0, total,
                        f"{sport.key} {day}; unmatched={len(unmatched_all)}; dvp rows={ranked}")
             print(f"[{sport.key}] graded {total} lines across {len(finals)} games; {ranked} ranking rows")
+    if sb is not None:
+        try:
+            print("prune:", sb.rpc("prune_history", {}))
+        except Exception as e:  # pruning is housekeeping; never fail grading over it
+            print(f"prune failed: {e}")
     return sync_rosters(sports, sb)
 
 
