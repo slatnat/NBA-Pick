@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Wordmark } from "@/components/logo";
 import { ProTag } from "@/components/dashboard/primitives";
 
-export const metadata: Metadata = { title: "Account" };
+export const metadata: Metadata = { title: "Account", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 const dateFmt = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" });

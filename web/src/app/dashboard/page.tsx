@@ -13,7 +13,7 @@ import { PlayerResults } from "@/components/players/player-results";
 import { searchPlayers } from "@/lib/players.server";
 import { PropCard } from "@/components/dashboard/prop-card";
 
-export const metadata: Metadata = { title: "Command Center" };
+export const metadata: Metadata = { title: "Command Center", robots: { index: false } };
 
 export default async function DashboardPage({
   searchParams,

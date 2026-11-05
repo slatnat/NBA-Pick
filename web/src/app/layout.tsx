@@ -26,10 +26,26 @@ const jetbrains = localFont({
   display: "swap",
 });
 
+const DESCRIPTION =
+  "LineDrift tracks every NBA and NFL player prop on FanDuel as it moves, prices it without the vig, and puts Kalshi's price and a matchup grade beside it.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL("https://linedrift.app"),
   title: { default: "LineDrift: live NBA & NFL prop lines", template: "%s · LineDrift" },
-  description:
-    "Every NBA and NFL player prop on FanDuel, tracked as it moves, priced without the vig, with Kalshi's price and a matchup grade beside it.",
+  description: DESCRIPTION,
+  applicationName: "LineDrift",
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    url: "https://linedrift.app",
+    siteName: "LineDrift",
+    title: "LineDrift: live NBA & NFL prop lines",
+    description: DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image", title: "LineDrift: live NBA & NFL prop lines", description: DESCRIPTION },
+  // Search Console ownership check. Paste the code Google gives you into
+  // GOOGLE_SITE_VERIFICATION in Vercel (the content="..." part of its meta tag).
+  verification: process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : undefined,
 };
 
 export const viewport: Viewport = {

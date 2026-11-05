@@ -8,7 +8,7 @@ import { getMembership } from "@/lib/membership";
 import { PlayerAvatar, ProTag } from "@/components/dashboard/primitives";
 import { StatTrend } from "@/components/players/stat-trend";
 
-export const metadata: Metadata = { title: "Player" };
+export const metadata: Metadata = { title: "Player", robots: { index: false } };
 
 const dayFmt = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "numeric", day: "numeric" });
 const short = (ymd: string) => dayFmt.format(new Date(`${ymd}T12:00:00Z`));
