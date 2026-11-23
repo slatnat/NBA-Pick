@@ -19,7 +19,7 @@ import argparse
 import sys
 from datetime import date, datetime, timedelta, timezone
 
-from . import boxscore, fanduel, kalshi, rosters, schedule, teams
+from . import injuries, boxscore, fanduel, kalshi, rosters, schedule, teams
 from .db import Supabase
 from .sports import Sport, cadence_for, is_due, pick
 
@@ -204,6 +204,10 @@ def collect(sports: list[Sport], within: int | None, dry_run: bool, kalshi_force
                 record_schedule(sport, sb)
             except Exception as e:  # schedule is a nicety; never block collection
                 print(f"[{sport.key}] schedule record failed: {e}")
+        try:
+            injuries.sync(sport, sb)
+        except Exception as e:  # injuries are a nicety too
+            print(f"[{sport.key}] injury sync failed: {type(e).__name__}: {e}")
         try:
             rc |= collect_sport(sport, sb, within)
         except Exception as e:  # one sport failing never blocks the other
