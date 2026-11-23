@@ -14,11 +14,13 @@ defensive: anything without an athlete id and a status is skipped.
 from __future__ import annotations
 
 import json
+import re
 import urllib.request
 from datetime import datetime, timezone
 
 from .boxscore import normalize_name
 from .sports import Sport
+from .teams import BY_SPORT
 
 UA = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
 
@@ -38,16 +40,28 @@ def fetch(sport: Sport) -> list[dict]:
     with urllib.request.urlopen(req, timeout=25) as f:
         data = json.load(f)
     out = []
+    # team name -> ESPN abbreviation via the mascot (first abbreviation listed wins)
+    by_mascot: dict[str, str] = {}
+    for abbr, m in BY_SPORT.get(sport.key, {}).items():
+        by_mascot.setdefault(m, abbr)
     for team in data.get("injuries") or []:
+        tname = (team.get("displayName") or "").strip().lower()
+        team_from_name = by_mascot.get(tname.split()[-1]) if tname else None
         for inj in team.get("injuries") or []:
             a = inj.get("athlete") or {}
             aid = str(a.get("id") or "").strip()
+            if not aid:  # the feed carries the id only inside the player-card link
+                for link in a.get("links") or []:
+                    m = re.search(r"/id/(\d+)", link.get("href") or "")
+                    if m:
+                        aid = m.group(1)
+                        break
             raw = (inj.get("status") or (inj.get("type") or {}).get("description") or "").strip()
             status = STATUS.get(raw.lower(), raw.title() if raw else "")
             name = a.get("displayName") or a.get("fullName") or ""
             if not aid or not status or not name:
                 continue
-            team_abbr = ((a.get("team") or {}).get("abbreviation")) or None
+            team_abbr = ((a.get("team") or {}).get("abbreviation")) or team_from_name
             out.append({
                 "sport": sport.key,
                 "espn_athlete_id": aid,
