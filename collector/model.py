@@ -75,7 +75,7 @@ def load_box(sb: Supabase) -> list[dict]:
     return _paged(sb, "box_scores", {
         "sport": f"eq.{SPORT}",
         "select": "game_date,player_key,team,opponent,position,minutes,stats",
-        "order": "game_date.asc,id.asc",
+        "order": "game_date.asc,espn_event_id.asc,player_key.asc",
     })
 
 
