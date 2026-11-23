@@ -33,5 +33,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Skip static files, images, the Stripe webhook and cron calls (no session).
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/stripe/webhook|api/cron|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2?)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/stripe/webhook|api/cron|api/board-version|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2?)$).*)"],
 };

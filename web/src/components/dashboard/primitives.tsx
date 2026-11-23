@@ -38,9 +38,20 @@ export function MovePill({ move, open }: { move: number | null; open?: number | 
 }
 
 /** Book's de-vigged over/under split as one bar. */
+/** Within this many points of 50/50, the split says nothing: FanDuel is
+ *  charging the same on both sides and moving the line instead. */
+const EVEN_PP = 1;
+
 export function FairSplit({ fairOver }: { fairOver: number | null }) {
   if (fairOver == null) {
-    return <p className="text-xs text-fg-3">Fair price unavailable: one side of this market wasn't posted.</p>;
+    return <p className="text-xs text-fg-3">Fair price unavailable: one side of this market wasn&apos;t posted.</p>;
+  }
+  if (Math.abs(fairOver - 0.5) * 100 < EVEN_PP) {
+    return (
+      <p className="text-xs text-fg-3">
+        <span className="font-semibold text-fg-2">Priced even.</span> FanDuel moves this line, not the odds, so watch the line move.
+      </p>
+    );
   }
   const over = fairOver * 100;
   return (
@@ -58,6 +69,46 @@ export function FairSplit({ fairOver }: { fairOver: number | null }) {
         <span className="block bg-over" style={{ width: `${over}%` }} />
         <span className="block flex-1 bg-under" />
       </div>
+    </div>
+  );
+}
+
+/**
+ * How often he cleared tonight's line in his last (up to) 10 games, oldest
+ * to newest left to right. Over = cyan, under = coral, push = grey.
+ * Anytime TD reads as "scored in N".
+ */
+export function HitRate({ values, line, yesOnly }: { values: number[] | undefined; line: number | null; yesOnly: boolean }) {
+  if (!values?.length || line == null) return null;
+  const games = [...values].reverse();
+  const over = games.filter((v) => v > line).length;
+  const under = games.filter((v) => v < line).length;
+  const n = games.length;
+  const label = yesOnly
+    ? `Scored in ${over} of his last ${n}`
+    : `Last ${n}: ${over} over, ${under} under${n - over - under ? `, ${n - over - under} push` : ""}`;
+  return (
+    <div className="flex items-center justify-between gap-3" role="img" aria-label={`${label} at this line`}>
+      <span className="text-xs text-fg-3">
+        {yesOnly ? (
+          <>Scored in <span className="font-mono font-bold text-fg">{over}/{n}</span></>
+        ) : (
+          <>
+            Last {n} vs line <span className="font-mono font-bold text-over">{over}</span>
+            <span className="text-fg-3">-</span>
+            <span className="font-mono font-bold text-under">{under}</span>
+          </>
+        )}
+      </span>
+      <span aria-hidden="true" className="flex gap-[3px]">
+        {games.map((v, i) => (
+          <span
+            key={i}
+            title={String(v)}
+            className={`block h-3.5 w-2 rounded-[2px] ${v > line ? "bg-over" : v < line ? "bg-under" : "bg-ink-500"}`}
+          />
+        ))}
+      </span>
     </div>
   );
 }

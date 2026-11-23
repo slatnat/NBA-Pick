@@ -25,7 +25,7 @@ export type LedgerRow = {
   jersey?: string | null;
   /** Pro only, filled in by ledger.server for the grade explanation. */
   grade_ctx?: { league_avg: number; min: number; max: number; def_games: number | null } | null;
-  form?: { games: number; season_avg: number; last5_avg: number | null } | null;
+  form?: { games: number; season_avg: number; last5_avg: number | null; last10: number[] } | null;
   stat: Stat;
   line: number;
   over_price: number | null;

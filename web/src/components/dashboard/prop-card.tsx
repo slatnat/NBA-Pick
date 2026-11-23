@@ -1,6 +1,6 @@
 import { EDGE_HIGHLIGHT_PP, STAT_LABEL, fmt, type LedgerRow } from "@/lib/ledger";
 import Link from "next/link";
-import { EdgeBadge, FairSplit, GradeLocked, KalshiCompare, MovePill, PlayerAvatar, ProTag } from "./primitives";
+import { EdgeBadge, FairSplit, GradeLocked, HitRate, KalshiCompare, MovePill, PlayerAvatar, ProTag } from "./primitives";
 import { GradeReason } from "./grade-reason";
 
 /**
@@ -68,7 +68,7 @@ export function PropCard({ row, showPrices, locked = false }: { row: LedgerRow; 
       {locked ? (
         <Link
           href="/account?upgrade=1"
-          aria-label="Fair price, Kalshi price, matchup grade and book odds are Pro features"
+          aria-label="Fair price, last-10 hit rate, Kalshi price, matchup grade and book odds are Pro features"
           className="relative flex flex-col gap-2.5 overflow-hidden rounded-[10px] border border-dashed border-ink-600 p-3 hover:border-ink-500"
         >
           <span aria-hidden="true" className="flex justify-between font-mono text-xs text-ink-500 blur-[2px]"><span>O ██.█%</span><span>fair, no vig</span><span>U ██.█%</span></span>
@@ -76,7 +76,7 @@ export function PropCard({ row, showPrices, locked = false }: { row: LedgerRow; 
           <span aria-hidden="true" className="block h-7 rounded-lg bg-ink-800 blur-[2px]" />
           <span className="absolute inset-0 flex items-center justify-center gap-2 bg-ink-950/55 text-[13px] font-bold text-fg backdrop-blur-[1px]">
             <ProTag />
-            Unlock Pro: fair price, Kalshi &amp; matchup
+            Unlock Pro: fair price, hit rate, Kalshi &amp; matchup
           </span>
         </Link>
       ) : (
@@ -89,6 +89,7 @@ export function PropCard({ row, showPrices, locked = false }: { row: LedgerRow; 
           ) : (
             <FairSplit fairOver={row.fair_over} />
           )}
+          <HitRate values={row.form?.last10} line={row.line} yesOnly={yesOnly} />
           <KalshiCompare row={row} />
 
           {showPrices && !yesOnly && (

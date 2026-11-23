@@ -42,7 +42,7 @@ export default async function Home() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
-      <AutoRefresh seconds={60} />
+      <AutoRefresh />
       <SiteHeader />
       <main id="main">
         <Hero board={board} />

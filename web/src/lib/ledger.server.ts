@@ -62,19 +62,25 @@ async function withJerseys(rows: LedgerRow[]): Promise<LedgerRow[]> {
 }
 
 /**
- * Pro: what the grade explanation needs. League average/range for each
- * (position, stat) on the page, the opponent's sample size, and each player's
- * season / last-5 average. Best effort: a failure just shortens the panel.
+ * Pro: what the card needs beyond the ledger row. League average/range for
+ * each (position, stat) on the page and the opponent's sample size (for the
+ * grade explanation), and each player's season / last-5 average and last 10
+ * results for the stat (for "cleared this line N of 10"). Only games before
+ * the slate count, so a past slate isn't graded against itself.
+ * Best effort: a failure just shortens the card.
  */
-async function withGradeContext(rows: LedgerRow[]): Promise<LedgerRow[]> {
-  const graded = rows.filter((r) => r.matchup_grade);
-  if (!graded.length) return rows;
+async function withContext(rows: LedgerRow[], before: string): Promise<Map<string, Pick<LedgerRow, "grade_ctx" | "form">>> {
+  const out = new Map<string, Pick<LedgerRow, "grade_ctx" | "form">>();
+  if (!rows.length) return out;
   const supabase = await createClient();
   const sport = rows[0]!.sport;
-  const stats = [...new Set(graded.map((r) => r.stat))];
+  const stats = [...new Set(rows.map((r) => r.stat))];
+  const gradedStats = [...new Set(rows.filter((r) => r.matchup_grade).map((r) => r.stat))];
   const [dvp, form] = await Promise.all([
-    supabase.from("defense_vs_position").select("defense,position,stat,allowed_pg,games").eq("sport", sport).in("stat", stats).limit(5000),
-    supabase.rpc("player_form", { p_sport: sport, p_players: [...new Set(graded.map((r) => r.player))], p_stats: stats }),
+    gradedStats.length
+      ? supabase.from("defense_vs_position").select("defense,position,stat,allowed_pg,games").eq("sport", sport).in("stat", gradedStats).limit(5000)
+      : Promise.resolve({ data: [] }),
+    supabase.rpc("player_form", { p_sport: sport, p_players: [...new Set(rows.map((r) => r.player))], p_stats: stats, p_before: before }),
   ]);
   const agg = new Map<string, { sum: number; n: number; min: number; max: number }>();
   const games = new Map<string, number>();
@@ -88,20 +94,23 @@ async function withGradeContext(rows: LedgerRow[]): Promise<LedgerRow[]> {
     agg.set(k, a);
     games.set(`${d.defense}|${k}`, d.games);
   }
-  const forms = new Map<string, { games: number; season_avg: number; last5_avg: number | null }>();
-  for (const f of (form.data ?? []) as { player: string; stat: string; games: number; season_avg: number; last5_avg: number | null }[]) {
-    forms.set(`${f.player}|${f.stat}`, { games: f.games, season_avg: f.season_avg, last5_avg: f.last5_avg });
+  type Form = { player: string; stat: string; games: number; season_avg: number; last5_avg: number | null; last10: number[] | null };
+  const forms = new Map<string, NonNullable<LedgerRow["form"]>>();
+  for (const f of (form.data ?? []) as Form[]) {
+    forms.set(`${f.player}|${f.stat}`, { games: f.games, season_avg: f.season_avg, last5_avg: f.last5_avg, last10: f.last10 ?? [] });
   }
-  return rows.map((r) => {
+  for (const r of rows) {
     const g = positionGroup(r.sport, r.pos);
-    const a = g ? agg.get(`${g}|${r.stat}`) : undefined;
-    return {
-      ...r,
+    const a = r.matchup_grade && g ? agg.get(`${g}|${r.stat}`) : undefined;
+    out.set(rowKey(r), {
       grade_ctx: a ? { league_avg: a.sum / a.n, min: a.min, max: a.max, def_games: games.get(`${r.opponent}|${g}|${r.stat}`) ?? null } : null,
       form: forms.get(`${r.player}|${r.stat}`) ?? null,
-    };
-  });
+    });
+  }
+  return out;
 }
+
+const rowKey = (r: LedgerRow) => `${r.fd_event_id}|${r.player}|${r.stat}`;
 
 /** Every game in the view, with how many props FanDuel has posted for it. */
 export async function fetchSlateGames(sport: Sport, date: string) {
@@ -133,8 +142,13 @@ export async function fetchLedger(p: DashboardParams, pro: boolean) {
     .range(0, p.limit - 1);
 
   if (error) throw new Error(`${source(pro)} failed: ${error.message}`);
-  let rows = await withJerseys(asRows(data));
-  if (pro) rows = await withGradeContext(rows);
+  // Jerseys and the Pro context only need the rows, so fetch them together.
+  const base = asRows(data);
+  const [withJ, ctx] = await Promise.all([
+    withJerseys(base),
+    pro ? withContext(base, slateRange(p.sport, p.date).from) : Promise.resolve(null),
+  ]);
+  const rows = ctx ? withJ.map((r) => ({ ...r, ...ctx.get(rowKey(r)) })) : withJ;
   return { rows, total: count ?? 0 };
 }
 
@@ -146,29 +160,20 @@ export async function fetchLedger(p: DashboardParams, pro: boolean) {
  */
 export async function fetchHotSeat(sport: Sport, date: string, pro: boolean) {
   const supabase = await createClient();
-  const ledger = (columns: string) => supabase.rpc(source(pro), args(sport, date)).select(columns);
+  // One ledger call: every moved line, plus (Pro) every line with a model
+  // edge. PostgREST can't sort by abs(), so rank here.
+  const query = supabase.rpc(source(pro), args(sport, date)).select("*");
+  const { data } = await (pro ? query.or("line_move.neq.0,edge.not.is.null") : query.neq("line_move", 0)).limit(3000);
+  const all = asRows(data);
 
-  // PostgREST can't sort by abs(), so fetch every moved line and rank here.
-  const [moves, plays, teams] = await Promise.all([
-    ledger("*").neq("line_move", 0).limit(1000),
-    pro ? supabase.rpc("get_ledger", args(sport, date)).select("*").not("edge", "is", null).limit(1000) : Promise.resolve({ data: [] }),
-    ledger("away_team,home_team").limit(3000),
-  ]);
-
-  const ranked = asRows(moves.data).sort((a, b) => Math.abs(b.line_move ?? 0) - Math.abs(a.line_move ?? 0));
-  const teamSet = new Set<string>();
-  for (const r of (teams.data ?? []) as unknown as Pick<LedgerRow, "away_team" | "home_team">[]) {
-    if (r.away_team) teamSet.add(r.away_team);
-    if (r.home_team) teamSet.add(r.home_team);
-  }
-
+  const ranked = all.filter((r) => (r.line_move ?? 0) !== 0).sort((a, b) => Math.abs(b.line_move ?? 0) - Math.abs(a.line_move ?? 0));
   return {
     movers: await withJerseys(ranked.slice(0, pro ? 10 : FREE_MOVERS)),
     hiddenMovers: pro ? 0 : Math.max(0, ranked.length - FREE_MOVERS),
-    plays: asRows(plays.data)
+    plays: all
+      .filter((r) => r.edge != null)
       .sort((a, b) => Math.abs(b.edge ?? 0) - Math.abs(a.edge ?? 0))
       .slice(0, 8),
-    teams: [...teamSet].sort(),
   };
 }
 

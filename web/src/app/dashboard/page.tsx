@@ -34,15 +34,26 @@ export default async function DashboardPage({
     );
   }
 
-  // Which slate this view shows. If today's board for this sport is empty
-  // (no games tonight, or nothing posted yet) and the user didn't pick a date,
-  // show the most recent slate instead -- with a notice -- so every filter,
-  // prop tab, lean and search works on real lines rather than an empty board.
+  // Fetch the requested board straight away. Only if it comes back empty
+  // (no games tonight, or nothing posted yet) and the user didn't pick a date
+  // do we look for the most recent slate and show that instead -- with a
+  // notice -- so every filter, prop tab, lean and search works on real lines
+  // rather than an empty board. The common case costs one round of queries.
+  const load = (q: typeof p0) =>
+    Promise.all([
+      fetchLedger(q, m.pro),
+      fetchHotSeat(q.sport, q.date, m.pro),
+      fetchSlateGames(q.sport, q.date),
+    ]);
   let p = p0;
   let notice: { last: string; next: string | null } | null = null;
-  if (!raw.date) {
-    const probe = await fetchLedger({ ...p, prop: "all", team: "all", lean: "all", q: "", limit: 1 }, m.pro);
-    if (probe.total === 0) {
+  const playerHitsP = p0.q.trim().length >= 2 ? searchPlayers(p0.q, null, 12) : Promise.resolve(null);
+  let [{ rows, total }, hot, slateGames] = await load(p);
+
+  if (total === 0 && !raw.date) {
+    const isFiltered = p.prop !== "all" || p.team !== "all" || p.lean !== "all" || p.q !== "";
+    const boardEmpty = !isFiltered || (await fetchLedger({ ...p, prop: "all", team: "all", lean: "all", q: "", limit: 1 }, m.pro)).total === 0;
+    if (boardEmpty) {
       // Opened without picking a sport on a night with no NBA lines: open the
       // NFL week if it has lines.
       if (!raw.sport) {
@@ -53,16 +64,12 @@ export default async function DashboardPage({
       if (n.last) {
         notice = { last: n.last, next: n.next };
         p = { ...p, date: n.last };
+        [{ rows, total }, hot, slateGames] = await load(p);
       }
     }
   }
-
-  const [{ rows, total }, hot, slateGames, playerHits] = await Promise.all([
-    fetchLedger(p, m.pro),
-    fetchHotSeat(p.sport, p.date, m.pro),
-    fetchSlateGames(p.sport, p.date),
-    p.q.trim().length >= 2 ? searchPlayers(p.q, null, 12) : Promise.resolve(null),
-  ]);
+  const playerHits = await playerHitsP;
+  const teams = [...new Set(slateGames.filter((g) => g.lines > 0).flatMap((g) => [g.away_team, g.home_team]))].filter(Boolean).sort();
   const waiting = slateGames.filter((g) => g.lines === 0 && new Date(g.tip_utc) > new Date());
 
   const lastSeen = rows.reduce<string | null>((acc, r) => (!acc || r.last_seen > acc ? r.last_seen : acc), null);
@@ -75,7 +82,7 @@ export default async function DashboardPage({
 
   return (
     <main id="main" className="mx-auto max-w-[1320px] px-4 pb-16 pt-6 sm:px-6">
-      <AutoRefresh seconds={60} />
+      <AutoRefresh />
       <HotSeat
         movers={hot.movers}
         plays={hot.plays}
@@ -97,7 +104,7 @@ export default async function DashboardPage({
 
       {playerHits && <PlayerResults q={p.q} hits={playerHits} />}
 
-      <FilterBar teams={hot.teams} pro={m.pro} />
+      <FilterBar teams={teams} pro={m.pro} />
 
       <p aria-live="polite" className="mt-3.5 text-[13px] text-fg-3">
         {total === 0 ? "No lines" : `${Math.min(rows.length, total).toLocaleString("en-US")} of ${total.toLocaleString("en-US")} lines`}
