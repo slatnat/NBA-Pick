@@ -58,6 +58,8 @@ def fetch(sport: Sport) -> list[dict]:
                 "detail": (inj.get("shortComment") or inj.get("longComment") or "")[:500] or None,
                 "espn_updated": inj.get("date"),
             })
+    if not out:  # shape changed or empty: show what came back so it can be fixed
+        print(f"[{sport.key}] injuries feed parsed 0 rows; keys={list(data)[:10]} sample={json.dumps(data)[:1500]}")
     # one row per athlete (the feed occasionally repeats)
     return list({r["espn_athlete_id"]: r for r in out}.values())
 
