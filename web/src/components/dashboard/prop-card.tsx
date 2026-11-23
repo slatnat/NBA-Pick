@@ -102,21 +102,25 @@ export function PropCard({ row, showPrices, locked = false }: { row: LedgerRow; 
         </>
       )}
 
-      <footer className="flex items-center justify-between border-t border-ink-700/70 pt-2.5">
-        {row.result ? (
-          <span className="text-xs text-fg-2">
-            Final <span className="font-mono font-bold text-fg">{yesOnly ? (row.actual ? "Scored" : "No TD") : row.actual}</span>{" "}
-            {!yesOnly && (
-              <span className={row.result === "over" ? "text-over" : row.result === "under" ? "text-under" : "text-fg-3"}>
-                {row.result}
-              </span>
-            )}
-          </span>
-        ) : (
-          <span className="text-xs text-fg-3">Model edge</span>
-        )}
-        {locked ? <ProTag /> : <EdgeBadge edge={row.edge} side={side} />}
-      </footer>
+      {/* Footer only when there's something to say: a final result, or a
+          published model edge. No placeholder "No projection" on every card. */}
+      {(row.result || (!locked && row.edge != null)) && (
+        <footer className="flex items-center justify-between border-t border-ink-700/70 pt-2.5">
+          {row.result ? (
+            <span className="text-xs text-fg-2">
+              Final <span className="font-mono font-bold text-fg">{yesOnly ? (row.actual ? "Scored" : "No TD") : row.actual}</span>{" "}
+              {!yesOnly && (
+                <span className={row.result === "over" ? "text-over" : row.result === "under" ? "text-under" : "text-fg-3"}>
+                  {row.result}
+                </span>
+              )}
+            </span>
+          ) : (
+            <span className="text-xs text-fg-3">Model edge</span>
+          )}
+          {!locked && row.edge != null && <EdgeBadge edge={row.edge} side={side} />}
+        </footer>
+      )}
     </article>
   );
 }

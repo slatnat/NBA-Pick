@@ -8,9 +8,10 @@ import { EdgeBadge, MovePill, PlayerAvatar, ProTag, TeamBadge } from "./primitiv
 /**
  * Pinned banner at the top of the board.
  *   Biggest Moves: real line movement, always available.
- *   Model Plays:   largest model edges. Empty until a model writes to
- *                  public.projections, and then it says so plainly rather
- *                  than ranking anything the book alone said.
+ *   Model Plays:   largest model edges. The tab only exists once a model
+ *                  is published to public.projections; a model still being
+ *                  tested runs in shadow (public.model_shadow) and is never
+ *                  shown here.
  */
 export function HotSeat({
   movers,
@@ -43,10 +44,12 @@ export function HotSeat({
             {updated && <> · updated {updated}</>}
           </span>
         </div>
-        <div role="tablist" aria-label="Hot seat" className="inline-flex gap-1 rounded-[10px] border border-ink-700 bg-ink-950 p-1">
-          <Tab selected={tab === "moves"} onClick={() => setTab("moves")}>Biggest Moves</Tab>
-          <Tab selected={tab === "model"} onClick={() => setTab("model")}>Model Plays</Tab>
-        </div>
+        {plays.length > 0 && (
+          <div role="tablist" aria-label="Hot seat" className="inline-flex gap-1 rounded-[10px] border border-ink-700 bg-ink-950 p-1">
+            <Tab selected={tab === "moves"} onClick={() => setTab("moves")}>Biggest Moves</Tab>
+            <Tab selected={tab === "model"} onClick={() => setTab("model")}>Model Plays</Tab>
+          </div>
+        )}
       </div>
 
       <div role="tabpanel" className="mt-4">
