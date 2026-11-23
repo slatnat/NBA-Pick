@@ -1,0 +1,37 @@
+name: model
+
+# Projection model, shadow mode. Nothing here is shown on the site.
+#   backtest: re-price every graded NBA line with only prior data; the report
+#             is uploaded as an artifact (model_report.md / .json)
+#   shadow:   price tonight's lines into public.model_shadow (private)
+on:
+  workflow_dispatch:
+    inputs:
+      cmd:
+        description: 'backtest or shadow'
+        default: 'backtest'
+
+concurrency:
+  group: model-${{ github.event.inputs.cmd || 'shadow' }}
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Run
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: python -m collector.model ${{ github.event.inputs.cmd || 'shadow' }}
+      - name: Upload report
+        if: always() && (github.event.inputs.cmd || 'shadow') == 'backtest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-report
+          path: model_report.*
+          if-no-files-found: ignore
