@@ -11,7 +11,9 @@ import type { InjuryRow } from "@/lib/ledger.server";
  * closed that gap by tip. The value is the window before the line catches up,
  * so a line that hasn't moved since the news is flagged.
  */
-export function InjuryWatch({ rows }: { rows: InjuryRow[] }) {
+export function InjuryWatch({ rows: all }: { rows: InjuryRow[] }) {
+  // Only lines that have actually moved since they opened.
+  const rows = all.filter((r) => r.open_line != null && r.line_now != null && r.line_now !== r.open_line);
   if (!rows.length) return null;
   const groups = new Map<string, InjuryRow[]>();
   for (const r of rows) groups.set(`${r.out_team}|${r.out_player}`, [...(groups.get(`${r.out_team}|${r.out_player}`) ?? []), r]);
@@ -20,7 +22,7 @@ export function InjuryWatch({ rows }: { rows: InjuryRow[] }) {
     <section aria-labelledby="injury-watch" className="mt-5 rounded-[18px] border border-ink-700 bg-ink-850 p-4 sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="injury-watch" className="font-display text-2xl font-extrabold uppercase">Injury Watch</h2>
-        <p className="text-xs text-fg-3">Regulars ruled out tonight and how their teammates&apos; lines have reacted</p>
+        <p className="text-xs text-fg-3">Regulars ruled out tonight and the teammates&apos; lines that have moved</p>
       </div>
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
         {[...groups.values()].map((g) => {
