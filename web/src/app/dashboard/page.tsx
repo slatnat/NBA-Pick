@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PAGE_SIZE, fmt, parseParams, slateRange, todaySlate, type LedgerRow } from "@/lib/ledger";
-import { fetchHistory, fetchHotSeat, fetchLedger, fetchSlateGames, fetchSlateNeighbors } from "@/lib/ledger.server";
+import { fetchHistory, fetchHotSeat, fetchInjuryWatch, fetchLedger, fetchSlateGames, fetchSlateNeighbors } from "@/lib/ledger.server";
+import { InjuryWatch } from "@/components/dashboard/injury-watch";
 import { getMembership } from "@/lib/membership";
 import { FilterBar } from "@/components/dashboard/filter-bar";
 import { HistoryTracker } from "@/components/dashboard/history-tracker";
@@ -68,7 +69,7 @@ export default async function DashboardPage({
       }
     }
   }
-  const playerHits = await playerHitsP;
+  const [playerHits, injuries] = await Promise.all([playerHitsP, fetchInjuryWatch(p.sport, p.date, m.pro)]);
   const teams = [...new Set(slateGames.filter((g) => g.lines > 0).flatMap((g) => [g.away_team, g.home_team]))].filter(Boolean).sort();
   const waiting = slateGames.filter((g) => g.lines === 0 && new Date(g.tip_utc) > new Date());
 
@@ -101,6 +102,8 @@ export default async function DashboardPage({
       )}
 
       {!m.pro && <UpgradeBanner trialUsed={m.trialUsed} />}
+
+      {!notice && <InjuryWatch rows={injuries} />}
 
       {playerHits && <PlayerResults q={p.q} hits={playerHits} />}
 

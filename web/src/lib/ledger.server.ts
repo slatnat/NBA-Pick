@@ -207,3 +207,21 @@ export async function fetchSlateNeighbors(sport: Sport, date: string) {
   ]);
   return { last: (last.data as string | null) ?? null, next: (next.data as string | null) ?? null };
 }
+
+export type InjuryRow = {
+  out_player: string; out_team: string; status: string; status_since: string; detail: string | null;
+  out_min_avg: number; out_games: number; missed_streak: number;
+  teammate: string; teammate_pos: string | null; stat: string; fd_event_id: string; tip_utc: string;
+  open_line: number | null; line_at_news: number | null; line_now: number | null;
+  over_price: number | null; under_price: number | null;
+  avg_with: number | null; avg_without: number | null; games_without: number;
+};
+
+/** Pro: regulars ruled Out/Doubtful tonight and their teammates' props. NBA only for now. */
+export async function fetchInjuryWatch(sport: Sport, date: string, pro: boolean): Promise<InjuryRow[]> {
+  if (!pro || sport !== "NBA") return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("injury_watch", { p_sport: sport, p_date: date });
+  if (error) return [];
+  return (data ?? []) as InjuryRow[];
+}

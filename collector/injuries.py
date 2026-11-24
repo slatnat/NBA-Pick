@@ -96,7 +96,9 @@ def sync(sport: Sport, sb) -> int:
         changed = (old or {}).get("status") != r["status"]
         row = dict(r, last_seen=now)
         if changed:
-            row["status_since"] = now
+            # first time we see a player, ESPN's report time is the honest
+            # "news" time; after that, our own first sighting of the change
+            row["status_since"] = (r.get("espn_updated") or now) if old is None else now
             events.append({"sport": sport.key, "espn_athlete_id": r["espn_athlete_id"], "player": r["player"],
                            "player_key": r["player_key"], "team": r["team"],
                            "old_status": (old or {}).get("status"), "new_status": r["status"], "seen_at": now})
