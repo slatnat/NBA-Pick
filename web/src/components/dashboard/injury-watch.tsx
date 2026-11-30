@@ -12,8 +12,16 @@ import type { InjuryRow } from "@/lib/ledger.server";
  * so a line that hasn't moved since the news is flagged.
  */
 export function InjuryWatch({ rows: all }: { rows: InjuryRow[] }) {
-  // Only lines that have actually moved since they opened.
-  const rows = all.filter((r) => r.open_line != null && r.line_now != null && r.line_now !== r.open_line);
+  // Only lines that have shifted: moved off the open, and (when we know when
+  // the news broke) moved again since the news. Anything still sitting where
+  // it was is left out.
+  const rows = all.filter(
+    (r) =>
+      r.open_line != null &&
+      r.line_now != null &&
+      r.line_now !== r.open_line &&
+      (r.line_at_news == null || r.line_now !== r.line_at_news),
+  );
   if (!rows.length) return null;
   const groups = new Map<string, InjuryRow[]>();
   for (const r of rows) groups.set(`${r.out_team}|${r.out_player}`, [...(groups.get(`${r.out_team}|${r.out_player}`) ?? []), r]);
@@ -52,7 +60,6 @@ export function InjuryWatch({ rows: all }: { rows: InjuryRow[] }) {
                 </thead>
                 <tbody className="font-mono">
                   {props.map((r) => {
-                    const stale = r.line_at_news != null && r.line_now != null && r.line_now === r.line_at_news && Date.parse(r.tip_utc) > Date.now();
                     const mv = r.open_line != null && r.line_now != null ? r.line_now - r.open_line : 0;
                     return (
                       <tr key={r.teammate + r.stat} className="border-t border-ink-800">
@@ -62,7 +69,6 @@ export function InjuryWatch({ rows: all }: { rows: InjuryRow[] }) {
                         <td className="py-1.5">
                           {r.open_line != null ? fmt.line(r.open_line) : "—"} → {r.line_now != null ? fmt.line(r.line_now) : "—"}
                           {mv !== 0 && <span className={mv > 0 ? "text-over" : "text-under"}> {mv > 0 ? "+" : ""}{fmt.line(mv)}</span>}
-                          {stale && <span className="ml-1.5 rounded bg-volt-950 px-1 font-sans text-[10px] font-bold text-volt-500">not moved since news</span>}
                         </td>
                         <td className="py-1.5">
                           {r.avg_with != null ? fmt.line(round1(r.avg_with)) : "—"} /{" "}
@@ -82,7 +88,7 @@ export function InjuryWatch({ rows: all }: { rows: InjuryRow[] }) {
         })}
       </div>
       <p className="mt-3 text-[11px] leading-relaxed text-fg-3">
-        &ldquo;Not moved since news&rdquo; means FanDuel&apos;s line is the same as when we first saw the injury. Past slates: when two or
+        Only lines FanDuel has moved since the injury news are shown. Past slates: when two or
         more regulars sat, teammates&apos; opening lines went over 55% of the time; by tip FanDuel had usually adjusted. Not betting advice.
       </p>
     </section>
