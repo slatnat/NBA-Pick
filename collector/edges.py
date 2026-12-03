@@ -396,10 +396,6 @@ def backfill(sb: Supabase, sport: str, d_from: date, d_to: date) -> int:
     res_all = residuals(h, sport)
     status: dict = {}
     inj_hist: list[dict] = []
-    inj_rows = sb.rpc("injury_news_props", {"p_from": d_from.isoformat(), "p_to": d_to.isoformat()}) if sport == "NBA" else []
-    inj_by_day = defaultdict(list)
-    for x in inj_rows or []:
-        inj_by_day[x["slate_date"]].append(x)
     total = 0
     d = d_from
     while d <= d_to:
@@ -417,7 +413,8 @@ def backfill(sb: Supabase, sport: str, d_from: date, d_to: date) -> int:
                 out.append(finish("kalshi", r, res, status, stamp, True, f"{r['kalshi_bid']:.2f}-{r['kalshi_ask']:.2f}"))
         lift, events = injury_lift(inj_hist)
         day_inj = []
-        for x in inj_by_day.get(d.isoformat(), []):
+        inj_rows = (sb.rpc("injury_news_props", {"p_from": d.isoformat(), "p_to": d.isoformat()}) or []) if sport == "NBA" else []
+        for x in inj_rows:
             if not (x.get("over_price") and x.get("under_price")):
                 continue
             base = by_prop.get((x["fd_event_id"], x["player"], x["stat"]))

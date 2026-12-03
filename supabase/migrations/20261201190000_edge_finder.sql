@@ -332,3 +332,8 @@ as $function$
   ) s on s.line is not null and s.line = s.under_line;
 $function$;
 revoke execute on function public.injury_news_props(date, date) from public, anon, authenticated;
+
+-- (applied separately as edge_board_range) NFL boards span a week, so the
+-- board takes a date range.
+drop function if exists public.edge_board(text, date);
+-- see 20261201200000_edge_board_range.sql

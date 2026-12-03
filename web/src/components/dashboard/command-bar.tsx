@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LogoMark } from "@/components/logo";
 import { useUrlState } from "./use-url-state";
@@ -8,6 +9,8 @@ import { useUrlState } from "./use-url-state";
 /** Top bar: brand, Today / History toggle, player search, account. */
 export function CommandBar({ initials, accountLabel, pro }: { initials: string; accountLabel: string; pro: boolean }) {
   const { params, set } = useUrlState();
+  const pathname = usePathname();
+  const onEdges = pathname.startsWith("/dashboard/edges");
   const mode = params.get("mode") === "history" ? "history" : "today";
   const sport = params.get("sport")?.toUpperCase() === "NFL" ? "NFL" : "NBA";
   const [q, setQ] = useState(params.get("q") ?? "");
@@ -39,8 +42,9 @@ export function CommandBar({ initials, accountLabel, pro }: { initials: string; 
         </div>
 
         <div role="group" aria-label="View" className="mr-auto inline-flex gap-1 rounded-[11px] border border-ink-700 bg-ink-850 p-1">
-          <Seg on={mode === "today"} onClick={() => set({ mode: null })}>Today&apos;s Games</Seg>
-          <Seg on={mode === "history"} onClick={() => set({ mode: "history" })}>History Tracker</Seg>
+          <NavSeg on={!onEdges && mode === "today"} href={`/dashboard${sport === "NFL" ? "?sport=NFL" : ""}`}>Today&apos;s Games</NavSeg>
+          <NavSeg on={!onEdges && mode === "history"} href="/dashboard?mode=history">History Tracker</NavSeg>
+          <NavSeg on={onEdges} href={`/dashboard/edges${sport === "NFL" ? "?sport=NFL" : ""}`}>Edge Finder</NavSeg>
         </div>
 
         <div className="relative min-w-0 flex-[0_1_280px]">
@@ -82,18 +86,17 @@ export function CommandBar({ initials, accountLabel, pro }: { initials: string; 
   );
 }
 
-function Seg({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+function NavSeg({ on, href, children }: { on: boolean; href: string; children: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`min-h-10 rounded-lg px-3.5 text-sm transition-colors ${
+    <Link
+      href={href}
+      aria-current={on ? "page" : undefined}
+      className={`flex min-h-10 items-center rounded-lg px-3.5 text-sm transition-colors ${
         on ? "bg-fg font-bold text-ink-950" : "font-semibold text-fg-2 hover:text-fg"
       }`}
     >
       {children}
-    </button>
+    </Link>
   );
 }
 
