@@ -86,7 +86,7 @@ class Supabase:
             raise RuntimeError("set SUPABASE_URL and SUPABASE_KEY")
 
     def _req(self, table: str, rows: list[dict], upsert: bool = False,
-             on_conflict: str | None = None) -> int:
+             on_conflict: str | None = None, ignore: bool = False) -> int:
         if not rows:
             return 0
         body = json.dumps(rows).encode()
@@ -94,7 +94,8 @@ class Supabase:
             "apikey": self.key,
             "Authorization": f"Bearer {self.key}",
             "Content-Type": "application/json",
-            "Prefer": "resolution=merge-duplicates,return=minimal"
+            "Prefer": ("resolution=ignore-duplicates,return=minimal" if ignore
+                       else "resolution=merge-duplicates,return=minimal")
             if upsert else "return=minimal",
         }
         # PostgREST resolves merge-duplicates against the PRIMARY KEY unless
@@ -124,6 +125,14 @@ class Supabase:
         total = 0
         for i in range(0, len(rows), batch):
             total += self._req(table, rows[i : i + batch])
+        return total
+
+    def insert_ignore(self, table: str, rows: list[dict], on_conflict: str, batch: int = 500) -> int:
+        """Insert, silently skipping rows that already exist on `on_conflict`
+        (append-only logs such as edge_predictions)."""
+        total = 0
+        for i in range(0, len(rows), batch):
+            total += self._req(table, rows[i : i + batch], upsert=True, on_conflict=on_conflict, ignore=True)
         return total
 
     def upsert(self, table: str, rows: list[dict], on_conflict: str,

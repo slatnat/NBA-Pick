@@ -20,6 +20,7 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 
 from . import injuries, boxscore, fanduel, kalshi, rosters, schedule, teams
+from . import edges
 from .db import Supabase
 from .sports import Sport, cadence_for, is_due, pick
 
@@ -214,6 +215,11 @@ def collect(sports: list[Sport], within: int | None, dry_run: bool, kalshi_force
             print(f"[{sport.key}] FAILED: {type(e).__name__}: {e}", file=sys.stderr)
             rc = 1
     collect_kalshi(sports, sb, force=kalshi_force or dry_run)
+    if sb is not None:
+        try:  # price every upcoming prop with every model; never blocks collection
+            edges.run(sb, [s.key for s in sports])
+        except Exception as e:
+            print(f"edges run failed: {type(e).__name__}: {e}")
     return rc
 
 
@@ -269,6 +275,10 @@ def grade(sports: list[Sport], days_back: int, dry_run: bool) -> int:
                        f"{sport.key} {day}; unmatched={len(unmatched_all)}; dvp rows={ranked}")
             print(f"[{sport.key}] graded {total} lines across {len(finals)} games; {ranked} ranking rows")
     if sb is not None:
+        try:
+            edges.grade(sb)
+        except Exception as e:
+            print(f"edges grade failed: {type(e).__name__}: {e}")
         try:
             print("prune:", sb.rpc("prune_history", {}))
         except Exception as e:  # pruning is housekeeping; never fail grading over it

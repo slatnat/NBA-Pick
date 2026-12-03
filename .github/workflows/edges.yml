@@ -1,0 +1,44 @@
+name: edges
+
+# Edge Finder maintenance. The live pricing runs inside every collect run and
+# grading runs inside the nightly grade run; this workflow is for:
+#   backfill: walk-forward replay of past slates (is_backtest rows), then grade
+#   grade:    grade + rebuild model scorecards now
+#   run:      price upcoming props now
+on:
+  workflow_dispatch:
+    inputs:
+      cmd:
+        description: 'backfill, grade or run'
+        default: 'grade'
+      sport:
+        description: 'all, NBA or NFL'
+        default: 'all'
+      from:
+        description: 'backfill start YYYY-MM-DD (blank = season start of the data)'
+        default: ''
+      to:
+        description: 'backfill end YYYY-MM-DD (blank = yesterday)'
+        default: ''
+
+concurrency:
+  group: edges
+
+jobs:
+  edges:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Run
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          CMD: ${{ github.event.inputs.cmd }}
+          SPORT: ${{ github.event.inputs.sport }}
+          FROM: ${{ github.event.inputs.from }}
+          TO: ${{ github.event.inputs.to }}
+        run: python -m collector.edges "$CMD" --sport "$SPORT" ${FROM:+--from "$FROM"} ${TO:+--to "$TO"}
