@@ -21,6 +21,13 @@ Models
   kalshi-v1  P(over) = average of FanDuel's no-vig price and Kalshi's
              mid-price, when Kalshi's quote is tight (spread <= 6c). Bets
              whichever venue is mispriced relative to the consensus.
+  bias-v1    Niche-market pricing bias. For each market (steals, blocks,
+             threes, receptions...), how far the over has actually hit from
+             FanDuel's no-vig price on every earlier graded prop, shrunk
+             toward zero by sample size (600 props = half weight).
+             P(over) = no-vig price + that shrunk bias. Thin markets that
+             bettors love to back on the over (steals, blocks) are where
+             this was found: overs hit 35.5% on steals vs 45.5% implied.
 
 Every model is priced against every venue it can actually be bet at:
 FanDuel over/under at the posted decimal odds, and Kalshi yes/no at the ask
@@ -55,7 +62,8 @@ INJURY_SHRINK = 50        # injuries before the measured lift counts at half wei
 NEWS_WINDOW_H = 20
 YARD_STATS = {"pass_yds", "rush_yds", "rec_yds", "rush_rec_yds"}
 LIVE_WINDOW = {"NBA": 2, "NFL": 8}   # days ahead to price
-VERSIONS = {"form": "form-v1", "injury": "injury-v1", "kalshi": "kalshi-v1"}
+VERSIONS = {"form": "form-v1", "injury": "injury-v1", "kalshi": "kalshi-v1", "bias": "bias-v1"}
+BIAS_SHRINK = 600          # props in a market before its measured bias counts at half weight
 
 
 # --------------------------------------------------------------- loading
@@ -203,6 +211,17 @@ def injury_lift(rows: list[dict]) -> tuple[float, int]:
     return (sum(ys) / len(ys)) * events / (events + INJURY_SHRINK), events
 
 
+def bias_model(r: dict, bias: dict) -> dict:
+    b = bias.get((r["sport"], r["stat"]))
+    if r.get("fair_over") is None:
+        return {"ok": False, "reason": "No two-sided FanDuel price"}
+    if not b or b["n"] < 100:
+        return {"ok": False, "reason": "Fewer than 100 earlier graded props in this market"}
+    lift = b["bias"] * b["n"] / (b["n"] + BIAS_SHRINK)
+    return {"ok": True, "p": min(max(r["fair_over"] + lift, 0.01), 0.99),
+            "inputs": {"market_bias": round(b["bias"], 4), "props": b["n"], "days": b["days"], "applied": round(lift, 4)}}
+
+
 def kalshi_ok(r: dict) -> float | None:
     b, a = r.get("kalshi_bid"), r.get("kalshi_ask")
     if b is None or a is None or a - b > KALSHI_MAX_SPREAD:
@@ -279,6 +298,7 @@ def run(sb: Supabase, sports=("NBA", "NFL")) -> int:
     now = datetime.now(timezone.utc)
     today = (now - timedelta(hours=5)).date()
     status = load_status(sb)
+    bias = {(x["sport"], x["stat"]): x for x in (sb.rpc("market_bias", {"p_before": today.isoformat()}) or [])}
     total = 0
     for sport in sports:
         ledger = [r for r in load_ledger(sb, sport, today, today + timedelta(days=LIVE_WINDOW[sport]))
@@ -296,6 +316,7 @@ def run(sb: Supabase, sports=("NBA", "NFL")) -> int:
         for r in ledger:
             d = date.fromisoformat(r["slate_date"])
             out.append(finish("form", r, form_model(h, disp, r, d), status, stamp, False))
+            out.append(finish("bias", r, bias_model(r, bias), status, stamp, False))
             if (m := kalshi_ok(r)) is not None and r.get("fair_over") is not None:
                 res = {"ok": True, "p": (r["fair_over"] + m) / 2,
                        "inputs": {"fanduel_fair": r["fair_over"], "kalshi_mid": m}}
@@ -395,6 +416,7 @@ def backfill(sb: Supabase, sport: str, d_from: date, d_to: date) -> int:
     h = History(load_box(sb, sport))
     res_all = residuals(h, sport)
     status: dict = {}
+    bsum: dict = defaultdict(lambda: [0.0, 0, set()])   # stat -> [sum(y - fair), n, days], earlier days only
     inj_hist: list[dict] = []
     total = 0
     d = d_from
@@ -408,9 +430,17 @@ def backfill(sb: Supabase, sport: str, d_from: date, d_to: date) -> int:
                 continue
             stamp = (datetime.fromisoformat(r["tip_utc"].replace("Z", "+00:00")) - timedelta(minutes=5)).isoformat()
             out.append(finish("form", r, form_model(h, disp, r, d), status, stamp, True))
+            bias_now = {(sport, k): {"bias": v[0] / v[1], "n": v[1], "days": len(v[2])} for k, v in bsum.items() if v[1]}
+            out.append(finish("bias", r, bias_model(r, bias_now), status, stamp, True))
             if (m := kalshi_ok(r)) is not None and r.get("fair_over") is not None:
                 res = {"ok": True, "p": (r["fair_over"] + m) / 2, "inputs": {"fanduel_fair": r["fair_over"], "kalshi_mid": m}}
                 out.append(finish("kalshi", r, res, status, stamp, True, f"{r['kalshi_bid']:.2f}-{r['kalshi_ask']:.2f}"))
+        for r in ledger:   # this day's results feed the bias only after the day is priced
+            if r.get("result") in ("over", "under") and r.get("fair_over") is not None:
+                v = bsum[r["stat"]]
+                v[0] += (1.0 if r["result"] == "over" else 0.0) - r["fair_over"]
+                v[1] += 1
+                v[2].add(d)
         lift, events = injury_lift(inj_hist)
         day_inj = []
         inj_rows = (sb.rpc("injury_news_props", {"p_from": d.isoformat(), "p_to": d.isoformat()}) or []) if sport == "NBA" else []

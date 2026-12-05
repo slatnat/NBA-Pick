@@ -34,6 +34,7 @@ repository secrets as the collector.
 |---|---|---|
 | `form-v1` | Player's recent games, newest weighted most (half-life 5 games), scaled by how much tonight's opponent allows to his position. Negative binomial for counts, normal for NFL yards. Independent of the market. | NBA, NFL |
 | `injury-v1` | When a teammate averaging 24+ minutes is ruled Out/Doubtful, P(over) = FanDuel's no-vig price + the over-rate lift measured on *earlier* graded injury predictions, shrunk toward zero by how few injuries it rests on (50 injuries = half weight). Only applies while the line hasn't moved since the news. | NBA |
+| `bias-v1` | Niche-market bias: for each sport + market, the average gap between how often the over hit and FanDuel's no-vig price on every earlier graded prop, shrunk by sample size (600 props = half weight). P(over) = no-vig price + that gap. Built after a December study found steals overs hitting 35.5% against 45.5% implied, and steals unders returning +5.3% (positive in both halves of the sample). | NBA, NFL |
 | `kalshi-v1` | Consensus of FanDuel's no-vig price and Kalshi's mid-price (only when Kalshi's spread ≤ 6¢); bets whichever venue is off the consensus. | NBA, NFL |
 
 ## Key decisions, and why
@@ -68,6 +69,18 @@ repository secrets as the collector.
   model said vs how often the over actually hit.
 - **CLV** (closing-line value) shows whether the line moved toward the pick
   after it was made, the standard early sign of a real edge.
+
+## Bet sizing
+
+The **Stake** column is quarter-Kelly: Kelly fraction = (b·p − (1−p)) / b,
+where b is the net odds and p the model's probability of the side, divided by
+4, shown in units (1u = 1% of bankroll), capped at 3u and rounded to 0.25u.
+
+Only EDGE rows get a stake. Sizing decides how much to put on a bet that
+already has positive expected value; it cannot create one. On a bet with
+negative EV every stake size loses money on average; sizing only changes how
+fast. In the November–December data, plus-money props (+150 and longer) lost
+9.7% per bet, worse than any other price range.
 
 ## Data model
 

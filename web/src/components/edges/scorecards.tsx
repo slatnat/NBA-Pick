@@ -10,6 +10,10 @@ export const MODEL_INFO: Record<string, { name: string; what: string }> = {
     name: "Injury news",
     what: "When a 24+ minute teammate is ruled out, FanDuel's price plus the over-rate lift measured on earlier injuries. Only before the line moves.",
   },
+  "bias-v1": {
+    name: "Niche-market bias",
+    what: "How far each market's overs have actually hit from FanDuel's fair price on every earlier prop (steals, blocks, threes…), shrunk by sample size.",
+  },
   "kalshi-v1": {
     name: "Kalshi vs FanDuel",
     what: "Consensus of FanDuel's no-vig price and Kalshi's mid-price, betting whichever venue is off it.",

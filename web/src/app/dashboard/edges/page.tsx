@@ -65,7 +65,7 @@ export default async function EdgeFinderPage({ searchParams }: { searchParams: P
         <div>
           <h1 className="font-display text-[40px] font-extrabold uppercase leading-none">Edge Finder</h1>
           <p className="mt-2 max-w-[760px] text-sm text-fg-2">
-            Three models price every {sport} prop against FanDuel and Kalshi. A prop is only marked <b className="text-volt-500">EDGE</b> when
+            Four models price every {sport} prop against FanDuel and Kalshi. A prop is only marked <b className="text-volt-500">EDGE</b> when
             its model has a graded record that beats FanDuel&apos;s own price and is profitable with 90% confidence, and the bet is +2% EV or better
             after the vig. Everything else says <b>NO EDGE</b> and why.
           </p>
@@ -110,6 +110,7 @@ export default async function EdgeFinderPage({ searchParams }: { searchParams: P
           <li><b>Fair P(o)</b> is FanDuel&apos;s probability of the over with its margin removed. <b>Model P(o)</b> is the model&apos;s own.</li>
           <li><b>Best bet</b> is the side and venue with the highest expected value: FanDuel at its posted odds, or Kalshi at the ask plus its 0.07 × P × (1−P) per-contract fee.</li>
           <li><b>Edge</b> is the model&apos;s chance of that side minus the break-even chance at that price. <b>EV</b> is expected profit per $1 after the vig or fee.</li>
+          <li><b>Stake</b> is a quarter-Kelly bet size where 1u is 1% of your bankroll, capped at 3u. It scales with the edge and the odds: a +200 bet gets less than a −120 bet at the same edge, because it loses more often. Sizing only helps on bets that already have an edge; it can&apos;t make a losing bet win, so only EDGE rows get a stake.</li>
           <li><b>Unproven</b> means the numbers clear +2% EV but the model hasn&apos;t earned trust yet. Disagreeing with the line is not the same as beating it; most of the time the line is right.</li>
           <li>Every prediction is saved with its time and model version and graded after the game. The track records above are built only from those saved predictions: <b>Backtest</b> replays past slates using only data available before each game; <b>Live</b> is everything since the Edge Finder went live.</li>
         </ul>

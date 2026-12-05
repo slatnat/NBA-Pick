@@ -9,6 +9,22 @@ function price(r: EdgeRow) {
   return r.pick_venue === "FanDuel" ? fmt.american(r.pick_price) : `${Math.round(r.pick_price * 100)}¢`;
 }
 
+/**
+ * Bet size in units (1u = 1% of bankroll): quarter-Kelly, capped at 3u,
+ * rounded to 0.25u. Only an EDGE gets a stake. Sizing decides how much to
+ * bet on an edge you have; it can't turn a negative-EV bet into a winner,
+ * so anything that isn't an EDGE is 0u.
+ */
+export function stakeUnits(r: EdgeRow): number {
+  if (r.verdict !== "EDGE" || !r.pick_side || r.pick_price == null || r.model_prob_over == null) return 0;
+  const p = r.pick_side === "over" ? r.model_prob_over : 1 - r.model_prob_over;
+  const b = r.pick_venue === "Kalshi" ? (1 - r.pick_price) / r.pick_price : r.pick_price - 1;
+  if (b <= 0) return 0;
+  const kelly = (b * p - (1 - p)) / b;
+  if (kelly <= 0) return 0;
+  return Math.min(3, Math.round(((kelly / 4) * 100) * 4) / 4);
+}
+
 function ago(iso: string) {
   const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
   if (m < 60) return `${m}m ago`;
@@ -27,7 +43,7 @@ export function EdgeTable({ rows }: { rows: EdgeRow[] }) {
   }
   return (
     <div className="overflow-x-auto rounded-[14px] border border-ink-700">
-      <table className="w-full min-w-[1080px] text-left text-sm">
+      <table className="w-full min-w-[1140px] text-left text-sm">
         <thead className="bg-ink-850 text-[11px] uppercase tracking-wide text-fg-3">
           <tr>
             <th className="px-3 py-2.5 font-semibold">Player</th>
@@ -39,6 +55,7 @@ export function EdgeTable({ rows }: { rows: EdgeRow[] }) {
             <th className="px-3 py-2.5 font-semibold">Best bet</th>
             <th className="px-3 py-2.5 font-semibold" title="Model probability of that side minus the break-even probability at that price">Edge</th>
             <th className="px-3 py-2.5 font-semibold" title="Expected profit per $1 after FanDuel's vig or Kalshi's fee">EV</th>
+            <th className="px-3 py-2.5 font-semibold" title="Quarter-Kelly stake, 1u = 1% of bankroll. Only EDGE rows get a stake.">Stake</th>
             <th className="px-3 py-2.5 font-semibold">Conf.</th>
             <th className="px-3 py-2.5 font-semibold">Verdict</th>
             <th className="px-3 py-2.5 font-semibold">Updated</th>
@@ -84,6 +101,7 @@ export function EdgeTable({ rows }: { rows: EdgeRow[] }) {
                 <td className={`px-3 py-2.5 font-mono ${r.ev != null && r.pick_side ? (r.ev > 0 ? "text-over" : "text-under") : ""}`}>
                   {r.ev != null && r.pick_side ? fmt.edge(r.ev) : "—"}
                 </td>
+                <td className={`px-3 py-2.5 font-mono ${stakeUnits(r) > 0 ? "font-bold text-volt-500" : "text-fg-3"}`}>{stakeUnits(r)}u</td>
                 <td className="px-3 py-2.5 text-xs text-fg-2">{r.confidence ?? "—"}</td>
                 <td className="max-w-[260px] px-3 py-2.5">
                   <span
