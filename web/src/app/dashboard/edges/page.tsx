@@ -65,7 +65,7 @@ export default async function EdgeFinderPage({ searchParams }: { searchParams: P
         <div>
           <h1 className="font-display text-[40px] font-extrabold uppercase leading-none">Edge Finder</h1>
           <p className="mt-2 max-w-[760px] text-sm text-fg-2">
-            Four models price every {sport} prop against FanDuel and Kalshi. A prop is only marked <b className="text-volt-500">EDGE</b> when
+            Five models price every {sport} prop against FanDuel and Kalshi. A prop is only marked <b className="text-volt-500">EDGE</b> when
             its model has a graded record that beats FanDuel&apos;s own price and is profitable with 90% confidence, and the bet is +2% EV or better
             after the vig. Everything else says <b>NO EDGE</b> and why.
           </p>

@@ -1,0 +1,42 @@
+name: ml
+
+# NBA prop modeling engine (collector/ml.py).
+#   research: compare models/distributions on a chronological split, test
+#             variable groups, save the report (public.ml_reports)
+#   backtest: rolling-origin out-of-sample predictions into the Edge Finder
+#   predict:  train on everything, project tonight's players (ml_projections);
+#             dispatched daily by Vercel Cron (/api/cron/ml) and after grading
+on:
+  workflow_dispatch:
+    inputs:
+      cmd:
+        description: 'research, backtest or predict'
+        default: 'predict'
+
+concurrency:
+  group: ml-${{ github.event.inputs.cmd || 'predict' }}
+
+jobs:
+  ml:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: collector/requirements-ml.txt
+      - run: pip install -r collector/requirements-ml.txt
+      - name: Run
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: python -m collector.ml ${{ github.event.inputs.cmd || 'predict' }}
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ml-report
+          path: ml_report.md
+          if-no-files-found: ignore

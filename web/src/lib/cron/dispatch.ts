@@ -28,7 +28,7 @@ export function isAuthorizedCron(req: Request): boolean {
 }
 
 export async function dispatchWorkflow(
-  workflow: "collect.yml" | "grade.yml",
+  workflow: "collect.yml" | "grade.yml" | "ml.yml",
   inputs: Record<string, string>,
 ): Promise<Response> {
   let token: string;

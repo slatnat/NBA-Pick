@@ -2,6 +2,10 @@ import { fmt } from "@/lib/ledger";
 import type { ModelPerf } from "@/lib/edges.server";
 
 export const MODEL_INFO: Record<string, { name: string; what: string }> = {
+  "ml-nba-v1": {
+    name: "NBA prop engine",
+    what: "Separate models per market (points, rebounds, assists, PRA, threes, steals, blocks) trained on form, minutes, role, usage, pace, opponent, rest and missing teammates; model and distribution chosen on validation data.",
+  },
   "form-v1": {
     name: "Player form",
     what: "His recent games (newest weighted most), adjusted for how much tonight's opponent allows to his position.",
@@ -44,7 +48,7 @@ export function StatusBadge({ status }: { status: ModelPerf["status"] }) {
 export function Scorecards({ perf }: { perf: ModelPerf[] }) {
   const versions = Object.keys(MODEL_INFO);
   return (
-    <div className="grid gap-3 lg:grid-cols-3">
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
       {versions.map((v) => {
         const all = perf.find((p) => p.model_version === v && p.source === "all");
         const bt = perf.find((p) => p.model_version === v && p.source === "backtest");

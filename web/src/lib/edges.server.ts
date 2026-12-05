@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { slateRange, type Sport } from "@/lib/ledger";
 
 export type EdgeRow = {
-  id: number; created_at: string; model: "form" | "injury" | "kalshi"; model_version: string; sport: Sport;
+  id: number; created_at: string; model: "form" | "injury" | "kalshi" | "bias" | "ml"; model_version: string; sport: Sport;
   slate_date: string; tip_utc: string; fd_event_id: string; player: string; team: string | null; opponent: string | null;
   stat: string; line: number; projection: number | null; model_prob_over: number | null; fair_over: number | null;
   over_price: number | null; under_price: number | null; kalshi_bid: number | null; kalshi_ask: number | null;
@@ -11,6 +11,7 @@ export type EdgeRow = {
   edge: number | null; ev: number | null; candidate: boolean; verdict: "EDGE" | "NO EDGE"; reason: string | null;
   confidence: string | null; actual: number | null; result: string | null; profit: number | null;
   model_status: "validated" | "experimental" | "failed";
+  inputs: { ci80?: [number, number]; p_under?: number; diff?: number; dist?: string; family?: string } | null;
 };
 
 export type ModelPerf = {

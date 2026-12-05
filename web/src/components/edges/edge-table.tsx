@@ -43,14 +43,15 @@ export function EdgeTable({ rows }: { rows: EdgeRow[] }) {
   }
   return (
     <div className="overflow-x-auto rounded-[14px] border border-ink-700">
-      <table className="w-full min-w-[1140px] text-left text-sm">
+      <table className="w-full min-w-[1260px] text-left text-sm">
         <thead className="bg-ink-850 text-[11px] uppercase tracking-wide text-fg-3">
           <tr>
             <th className="px-3 py-2.5 font-semibold">Player</th>
             <th className="px-3 py-2.5 font-semibold">Market</th>
             <th className="px-3 py-2.5 font-semibold">Model</th>
-            <th className="px-3 py-2.5 font-semibold" title="The model's expected value for the stat">Proj.</th>
-            <th className="px-3 py-2.5 font-semibold" title="Model probability the over hits">Model P(o)</th>
+            <th className="px-3 py-2.5 font-semibold" title="The model's expected value for the stat, with its 80% range">Proj. (80%)</th>
+            <th className="px-3 py-2.5 font-semibold" title="Projection minus the line">Diff</th>
+            <th className="px-3 py-2.5 font-semibold" title="Model probability of the over / the under (pushes excluded)">Model P(o / u)</th>
             <th className="px-3 py-2.5 font-semibold" title="FanDuel's probability with the vig removed">Fair P(o)</th>
             <th className="px-3 py-2.5 font-semibold">Best bet</th>
             <th className="px-3 py-2.5 font-semibold" title="Model probability of that side minus the break-even probability at that price">Edge</th>
@@ -78,10 +79,23 @@ export function EdgeTable({ rows }: { rows: EdgeRow[] }) {
                 </td>
                 <td className="px-3 py-2.5 text-xs">
                   <div>{MODEL_INFO[r.model_version]?.name ?? r.model_version}</div>
-                  <div className="text-fg-3">{r.model_status}</div>
+                  <div className="font-mono text-[11px] text-fg-3">{r.model_version} · {r.model_status}</div>
                 </td>
-                <td className="px-3 py-2.5 font-mono">{r.projection != null ? fmt.line(Math.round(r.projection * 10) / 10) : "—"}</td>
-                <td className="px-3 py-2.5 font-mono">{r.model_prob_over != null ? fmt.pct(r.model_prob_over) : "—"}</td>
+                <td className="px-3 py-2.5 font-mono">
+                  {r.projection != null ? fmt.line(Math.round(r.projection * 10) / 10) : "—"}
+                  {r.inputs?.ci80 && <div className="text-[11px] text-fg-3">{r.inputs.ci80[0]}–{r.inputs.ci80[1]}</div>}
+                </td>
+                <td className={`px-3 py-2.5 font-mono ${r.projection != null ? (r.projection > r.line ? "text-over" : "text-under") : ""}`}>
+                  {r.projection != null ? fmt.signed(Math.round((r.projection - r.line) * 10) / 10) : "—"}
+                </td>
+                <td className="px-3 py-2.5 font-mono">
+                  {r.model_prob_over != null ? (
+                    <>
+                      {fmt.pct(r.model_prob_over)}
+                      <div className="text-[11px] text-fg-3">u {fmt.pct(1 - r.model_prob_over)}</div>
+                    </>
+                  ) : "—"}
+                </td>
                 <td className="px-3 py-2.5 font-mono">
                   {r.fair_over != null ? fmt.pct(r.fair_over) : "—"}
                   {k != null && <div className="text-[11px] text-fg-3">Kalshi {fmt.pct(k)}</div>}

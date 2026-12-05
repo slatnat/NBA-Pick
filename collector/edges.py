@@ -50,6 +50,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from collector.boxscore import normalize_name
 from collector.db import Supabase
+from collector.dists import ml_result
 from collector.model import Dispersion, ewma, nb_over
 
 MIN_EV = 0.02             # a prop is a candidate only at +2% EV or better
@@ -62,7 +63,7 @@ INJURY_SHRINK = 50        # injuries before the measured lift counts at half wei
 NEWS_WINDOW_H = 20
 YARD_STATS = {"pass_yds", "rush_yds", "rec_yds", "rush_rec_yds"}
 LIVE_WINDOW = {"NBA": 2, "NFL": 8}   # days ahead to price
-VERSIONS = {"form": "form-v1", "injury": "injury-v1", "kalshi": "kalshi-v1", "bias": "bias-v1"}
+VERSIONS = {"form": "form-v1", "injury": "injury-v1", "kalshi": "kalshi-v1", "bias": "bias-v1", "ml": "ml-nba-v1"}
 BIAS_SHRINK = 600          # props in a market before its measured bias counts at half weight
 
 
@@ -299,6 +300,9 @@ def run(sb: Supabase, sports=("NBA", "NFL")) -> int:
     today = (now - timedelta(hours=5)).date()
     status = load_status(sb)
     bias = {(x["sport"], x["stat"]): x for x in (sb.rpc("market_bias", {"p_before": today.isoformat()}) or [])}
+    mlp = {(x["game_date"], x["team"], x["player_key"], x["stat"]): x for x in sb.select("ml_projections", {
+        "model_version": f"eq.{VERSIONS['ml']}", "game_date": f"gte.{today.isoformat()}",
+        "select": "game_date,team,player_key,stat,mu,dist,phi,sd,features", "limit": "20000"})}
     total = 0
     for sport in sports:
         ledger = [r for r in load_ledger(sb, sport, today, today + timedelta(days=LIVE_WINDOW[sport]))
@@ -317,6 +321,10 @@ def run(sb: Supabase, sports=("NBA", "NFL")) -> int:
             d = date.fromisoformat(r["slate_date"])
             out.append(finish("form", r, form_model(h, disp, r, d), status, stamp, False))
             out.append(finish("bias", r, bias_model(r, bias), status, stamp, False))
+            if (x := mlp.get((r["slate_date"], r.get("player_team"), normalize_name(r["player"]), r["stat"]))):
+                param = x["phi"] if x["dist"] == "negbin" else x["sd"] if x["dist"] == "normal" else 1.0
+                out.append(finish("ml", r, ml_result(r["line"], x["mu"], x["dist"], param or 1.0, x.get("features")),
+                                  status, stamp, False))
             if (m := kalshi_ok(r)) is not None and r.get("fair_over") is not None:
                 res = {"ok": True, "p": (r["fair_over"] + m) / 2,
                        "inputs": {"fanduel_fair": r["fair_over"], "kalshi_mid": m}}

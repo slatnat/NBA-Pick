@@ -38,3 +38,18 @@ jobs:
         run: |
           python -m collector.run grade --sport "$SPORT" --days-back "$DAYS_BACK" \
             ${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}
+      - uses: actions/setup-python@v6
+        if: github.event.inputs.dry_run != 'true'
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: collector/requirements-ml.txt
+      - name: NBA model projections for tonight
+        if: github.event.inputs.dry_run != 'true'
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          pip install -r collector/requirements-ml.txt
+          python -m collector.ml predict
