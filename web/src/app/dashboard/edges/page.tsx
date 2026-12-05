@@ -41,12 +41,14 @@ export default async function EdgeFinderPage({ searchParams }: { searchParams: P
   const live = board.filter((r) => Date.parse(r.tip_utc) > Date.now() || r.result);
   const shown = live
     .filter((r) => model === "all" || r.model_version === model)
-    .filter((r) => view === "all" || r.candidate)
+    // Default view: EDGEs and +EV candidates from models that haven't failed.
+    // A failed model's numbers stay visible under "All predictions".
+    .filter((r) => view === "all" || (r.candidate && r.model_status !== "failed"))
     .filter((r) => !q || r.player.toLowerCase().includes(q))
     .sort(rank)
     .slice(0, 400);
   const edges = live.filter((r) => r.verdict === "EDGE").length;
-  const candidates = live.filter((r) => r.candidate && r.verdict !== "EDGE").length;
+  const candidates = live.filter((r) => r.candidate && r.verdict !== "EDGE" && r.model_status !== "failed").length;
   const updated = live.reduce((t, r) => (r.created_at > t ? r.created_at : t), "");
   const href = (patch: Record<string, string | null>) => {
     const p = new URLSearchParams({ sport, view, model, ...(q ? { q } : {}) });

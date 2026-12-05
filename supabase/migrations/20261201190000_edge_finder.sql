@@ -148,7 +148,7 @@ language plpgsql
 security definer
 set search_path to ''
 as $function$
-declare n integer;
+declare v_n integer;
 begin
   delete from public.model_performance where true;
   with firsts as (
@@ -234,8 +234,8 @@ begin
   left join acc a using (model_version, sport, source)
   left join pk p using (model_version, sport, source)
   left join cal c using (model_version, sport, source);
-  get diagnostics n = row_count;
-  return n;
+  get diagnostics v_n = row_count;
+  return v_n;
 end;
 $function$;
 
