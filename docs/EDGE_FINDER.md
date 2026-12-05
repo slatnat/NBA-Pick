@@ -34,6 +34,7 @@ repository secrets as the collector.
 |---|---|---|
 | `form-v1` | Player's recent games, newest weighted most (half-life 5 games), scaled by how much tonight's opponent allows to his position. Negative binomial for counts, normal for NFL yards. Independent of the market. | NBA, NFL |
 | `injury-v1` | When a teammate averaging 24+ minutes is ruled Out/Doubtful, P(over) = FanDuel's no-vig price + the over-rate lift measured on *earlier* graded injury predictions, shrunk toward zero by how few injuries it rests on (50 injuries = half weight). Only applies while the line hasn't moved since the news. | NBA |
+| `ml-nba-v1` | NBA prop engine: separate models for points, rebounds, assists, PRA, threes, steals and blocks, using form, minutes, role, usage, pace, opponent, rest and missing teammates. Retrained twice a day; see `docs/ML_ENGINE.md` and `docs/ML_RESEARCH.md`. | NBA |
 | `bias-v1` | Niche-market bias: for each sport + market, the average gap between how often the over hit and FanDuel's no-vig price on every earlier graded prop, shrunk by sample size (600 props = half weight). P(over) = no-vig price + that gap. Built after a December study found steals overs hitting 35.5% against 45.5% implied, and steals unders returning +5.3% (positive in both halves of the sample). | NBA, NFL |
 | `kalshi-v1` | Consensus of FanDuel's no-vig price and Kalshi's mid-price (only when Kalshi's spread ≤ 6¢); bets whichever venue is off the consensus. | NBA, NFL |
 
