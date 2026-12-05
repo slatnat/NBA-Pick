@@ -86,8 +86,28 @@ def box_score(sport_key: str, espn_path: str, espn_id: str) -> list[dict]:
     return (_nba if sport_key == "NBA" else _nfl)(d, str(espn_id))
 
 
+def _home_away(d: dict) -> dict[str, bool]:
+    """team abbreviation -> True if home, from the game header."""
+    out = {}
+    for comp in ((d.get("header") or {}).get("competitions") or [])[:1]:
+        for c in comp.get("competitors") or []:
+            abbr = ((c.get("team") or {}).get("abbreviation"))
+            if abbr and c.get("homeAway") in ("home", "away"):
+                out[abbr] = c["homeAway"] == "home"
+    return out
+
+
+def _made_att(v) -> tuple[float | None, float | None]:
+    """'7-15' -> (7, 15)."""
+    if not isinstance(v, str) or "-" not in v:
+        return None, None
+    a, b = v.split("-", 1)
+    return _num(a), _num(b)
+
+
 def _nba(d: dict, espn_id: str) -> list[dict]:
     opp = _opponents(d)
+    home = _home_away(d)
     rows = []
     for team in (d.get("boxscore", {}) or {}).get("players", []):
         abbr = team["team"]["abbreviation"]
@@ -111,6 +131,17 @@ def _nba(d: dict, espn_id: str) -> list[dict]:
                 if pts is None or reb is None or ast is None:
                     continue
                 name, pid, pos = _athlete(a)
+
+                def ma(label):
+                    i = idx.get(label)
+                    return _made_att(s[i]) if i is not None and i < len(s) else (None, None)
+
+                fgm, fga = ma("FG")
+                fg3m, fg3a = ma("3PT")
+                ftm, fta = ma("FT")
+                extra = {"fgm": fgm, "fga": fga, "fg3m": fg3m, "fg3a": fg3a, "ftm": ftm, "fta": fta,
+                         "oreb": num("OREB"), "dreb": num("DREB"), "tov": num("TO"), "pf": num("PF"),
+                         "pm": num("+/-")}
                 stats = {"pts": pts, "reb": reb, "ast": ast, "threes": threes,
                          "stl": num("STL"), "blk": num("BLK"),
                          "pa": pts + ast, "pr": pts + reb, "pra": pts + reb + ast, "ra": reb + ast}
@@ -121,6 +152,9 @@ def _nba(d: dict, espn_id: str) -> list[dict]:
                     "espn_player_id": pid, "position": pos,
                     "minutes": _minutes(s[i] if i is not None and i < len(s) else ""),
                     "stats": {k: v for k, v in stats.items() if v is not None},
+                    "extra": {k: v for k, v in extra.items() if v is not None},
+                    "starter": bool(a["starter"]) if isinstance(a.get("starter"), bool) else None,
+                    "home": home.get(abbr),
                 })
     return rows
 
