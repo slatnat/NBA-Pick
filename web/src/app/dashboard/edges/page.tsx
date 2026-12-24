@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { todaySlate, type Sport } from "@/lib/ledger";
 import { fetchEdgeBoard, fetchModelPerformance, type EdgeRow } from "@/lib/edges.server";
 import { getMembership } from "@/lib/membership";
@@ -30,7 +31,8 @@ function rank(a: EdgeRow, b: EdgeRow) {
 
 export default async function EdgeFinderPage({ searchParams }: { searchParams: Promise<Raw> }) {
   const raw = await searchParams;
-  const m = (await getMembership())!;
+  const m = await getMembership();
+  if (!m) redirect("/login?next=/dashboard/edges");
   const sport: Sport = one(raw.sport)?.toUpperCase() === "NFL" ? "NFL" : "NBA";
   const view: View = one(raw.view) === "all" ? "all" : "picks";
   const model = Object.keys(MODEL_INFO).includes(one(raw.model) ?? "") ? one(raw.model)! : "all";
